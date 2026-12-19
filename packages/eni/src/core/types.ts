@@ -1,0 +1,147 @@
+import { z } from "zod";
+
+/** 成果物の種類（開発の6工程に対応） */
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement"] as const;
+export type Kind = (typeof KINDS)[number];
+
+export interface KindInfo {
+  /** ID の接頭辞（例: TASK-001） */
+  prefix: string;
+  /** .eni/ 配下のフォルダ名 */
+  dir: string;
+  /** 画面表示用の名前 */
+  label: string;
+  /** 取りうる状態。先頭が既定値 */
+  statuses: readonly string[];
+  /** 状態の表示名 */
+  statusLabels: Record<string, string>;
+}
+
+export const KIND_INFO: Record<Kind, KindInfo> = {
+  idea: {
+    prefix: "IDEA",
+    dir: "ideas",
+    label: "アイデア",
+    statuses: ["memo", "considering", "adopted", "rejected"],
+    statusLabels: { memo: "メモ", considering: "検討中", adopted: "採用", rejected: "却下" },
+  },
+  requirement: {
+    prefix: "REQ",
+    dir: "requirements",
+    label: "要件",
+    statuses: ["draft", "agreed", "done"],
+    statusLabels: { draft: "下書き", agreed: "合意済み", done: "完了" },
+  },
+  design: {
+    prefix: "ARCH",
+    dir: "design",
+    label: "設計",
+    statuses: ["draft", "current", "obsolete"],
+    statusLabels: { draft: "下書き", current: "最新", obsolete: "廃止" },
+  },
+  task: {
+    prefix: "TASK",
+    dir: "tasks",
+    label: "タスク",
+    statuses: ["todo", "doing", "done"],
+    statusLabels: { todo: "Todo", doing: "Doing", done: "Done" },
+  },
+  test: {
+    prefix: "TEST",
+    dir: "tests",
+    label: "テスト",
+    statuses: ["todo", "pass", "fail"],
+    statusLabels: { todo: "未実施", pass: "OK", fail: "NG" },
+  },
+  improvement: {
+    prefix: "IMP",
+    dir: "improvements",
+    label: "改善",
+    statuses: ["open", "issued", "done", "wontfix"],
+    statusLabels: { open: "未対応", issued: "issue化済み", done: "対応済み", wontfix: "対応しない" },
+  },
+};
+
+export const PRIORITIES = ["must", "should", "could"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+export const ID_PATTERN = /^(IDEA|REQ|ARCH|TASK|TEST|IMP)-(\d{3,})$/;
+
+/** 成果物1件。ファイルの front matter と本文に対応する */
+export interface Artifact {
+  id: string;
+  kind: Kind;
+  title: string;
+  status: string;
+  priority?: Priority;
+  tags: string[];
+  /** 関連する成果物の ID（例: タスク → 要件） */
+  links: string[];
+  /** 改善を issue 化したときの URL */
+  issue?: string;
+  created: string;
+  updated: string;
+  /** Markdown 本文 */
+  body: string;
+}
+
+/** 一覧用の軽い表現（本文なし） */
+export type ArtifactSummary = Omit<Artifact, "body">;
+
+export const kindSchema = z.enum(KINDS);
+export const prioritySchema = z.enum(PRIORITIES);
+export const idSchema = z.string().regex(ID_PATTERN, "ID は TASK-001 のような形式です");
+
+export const createInputSchema = z.object({
+  kind: kindSchema,
+  title: z.string().trim().min(1, "タイトルは必須です").max(200),
+  body: z.string().optional(),
+  status: z.string().optional(),
+  priority: prioritySchema.optional(),
+  tags: z.array(z.string()).optional(),
+  links: z.array(idSchema).optional(),
+});
+export type CreateInput = z.infer<typeof createInputSchema>;
+
+export const updateInputSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  body: z.string().optional(),
+  status: z.string().optional(),
+  priority: prioritySchema.nullable().optional(),
+  tags: z.array(z.string()).optional(),
+  /** リンクを丸ごと置き換える */
+  links: z.array(idSchema).optional(),
+  /** リンクを追加する */
+  addLinks: z.array(idSchema).optional(),
+  /** リンクを外す */
+  removeLinks: z.array(idSchema).optional(),
+  issue: z.string().optional(),
+});
+export type UpdateInput = z.infer<typeof updateInputSchema>;
+
+export interface ListFilter {
+  kind?: Kind;
+  status?: string;
+  /** タイトル・本文・タグの部分一致 */
+  query?: string;
+  tag?: string;
+}
+
+export class EniError extends Error {
+  constructor(
+    message: string,
+    public readonly code: "not_found" | "invalid" | "conflict" | "not_initialized" | "external" = "invalid",
+  ) {
+    super(message);
+    this.name = "EniError";
+  }
+}
+
+export function kindFromId(id: string): Kind {
+  const m = ID_PATTERN.exec(id);
+  if (!m) throw new EniError(`ID の形式が正しくありません: ${id}`);
+  const prefix = m[1];
+  const kind = KINDS.find((k) => KIND_INFO[k].prefix === prefix);
+  if (!kind) throw new EniError(`不明な ID 接頭辞です: ${prefix}`);
+  return kind;
+}

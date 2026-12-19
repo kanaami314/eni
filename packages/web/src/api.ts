@@ -1,0 +1,134 @@
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement"] as const;
+export type Kind = (typeof KINDS)[number];
+export type Priority = "must" | "should" | "could";
+
+export interface KindInfo {
+  prefix: string;
+  dir: string;
+  label: string;
+  statuses: string[];
+  statusLabels: Record<string, string>;
+}
+
+export interface Summary {
+  id: string;
+  kind: Kind;
+  title: string;
+  status: string;
+  priority?: Priority;
+  tags: string[];
+  links: string[];
+  issue?: string;
+  created: string;
+  updated: string;
+}
+
+export interface Artifact extends Summary {
+  body: string;
+}
+
+export interface GitInfo {
+  committed: boolean;
+  hash?: string;
+  warning?: string;
+}
+
+export interface Write<T> {
+  value: T;
+  git: GitInfo;
+}
+
+export interface Meta {
+  name: string;
+  root: string;
+  initialized: boolean;
+  kinds: Record<Kind, KindInfo>;
+}
+
+export interface TraceNode extends Summary {
+  depth: number;
+}
+
+export interface Trace {
+  root: Summary;
+  upstream: TraceNode[];
+  downstream: TraceNode[];
+  missing: string[];
+}
+
+export interface NextTask {
+  task: Artifact;
+  context: Artifact[];
+  tests: Summary[];
+  reason: string;
+}
+
+export interface Overview {
+  name: string;
+  counts: Record<Kind, Record<string, number>>;
+  recent: Summary[];
+  nextTask: { id: string; title: string; status: string } | null;
+}
+
+export interface HistoryEntry {
+  hash: string;
+  date: string;
+  author: string;
+  message: string;
+  files: string[];
+}
+
+export class ApiError extends Error {}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError((data as { error?: string }).error ?? `エラー（${res.status}）`);
+  return data as T;
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export const api = {
+  meta: () => request<Meta>("/meta"),
+  init: (name?: string) => request<Write<unknown>>("/init", json("POST", { name })),
+  overview: () => request<Overview>("/overview"),
+  list: (params: { kind?: Kind; status?: string; q?: string } = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
+    return request<Summary[]>(`/artifacts?${qs}`);
+  },
+  get: (id: string) => request<Artifact>(`/artifacts/${id}`),
+  create: (input: {
+    kind: Kind;
+    title: string;
+    body?: string;
+    status?: string;
+    priority?: Priority;
+    links?: string[];
+    tags?: string[];
+  }) => request<Write<Artifact>>("/artifacts", json("POST", input)),
+  update: (id: string, patch: Record<string, unknown>) =>
+    request<Write<Artifact>>(`/artifacts/${id}`, json("PATCH", patch)),
+  remove: (id: string) => request<Write<{ id: string; unlinked: string[] }>>(`/artifacts/${id}`, json("DELETE")),
+  trace: (id: string) => request<Trace>(`/artifacts/${id}/trace`),
+  nextTask: () => request<NextTask | null>("/next-task"),
+  requirementFromIdea: (id: string) => request<Write<Artifact>>(`/ideas/${id}/requirement`, json("POST")),
+  testsFromRequirement: (id: string) => request<Write<Artifact[]>>(`/requirements/${id}/tests`, json("POST")),
+  issueFromImprovement: (id: string) =>
+    request<Write<Artifact> & { url?: string }>(`/improvements/${id}/issue`, json("POST", {})),
+  history: () => request<HistoryEntry[]>("/history?limit=80"),
+  restore: (id: string, commit: string) => request<Write<Artifact>>(`/artifacts/${id}/restore`, json("POST", { commit })),
+};
+
+export function kindOf(id: string): Kind | undefined {
+  const prefix = id.split("-")[0];
+  return ({ IDEA: "idea", REQ: "requirement", ARCH: "design", TASK: "task", TEST: "test", IMP: "improvement" } as const)[
+    prefix as "IDEA"
+  ];
+}

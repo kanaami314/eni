@@ -1,0 +1,126 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { EniStore } from "../src/core/index.js";
+import { createMcpServer } from "../src/mcp/server.js";
+import { createApp } from "../src/server/app.js";
+
+let dir: string;
+let store: EniStore;
+
+beforeEach(async () => {
+  dir = mkdtempSync(path.join(tmpdir(), "eni-mcp-"));
+  store = await EniStore.open(dir, { autoCommit: false });
+  await store.init("テスト");
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+async function connect() {
+  const server = createMcpServer(store);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(b);
+  return client;
+}
+
+function text(r: unknown): string {
+  return ((r as { content: { text: string }[] }).content[0]).text;
+}
+
+describe("MCP サーバー", () => {
+  it("全工程のツールを公開する", async () => {
+    const client = await connect();
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "eni_overview",
+        "eni_list",
+        "eni_get",
+        "eni_create",
+        "eni_create_many",
+        "eni_update",
+        "eni_next_task",
+        "eni_trace",
+        "eni_requirement_from_idea",
+        "eni_tests_from_requirement",
+        "eni_issue_from_improvement",
+        "eni_history",
+        "eni_restore",
+      ]),
+    );
+  });
+
+  it("AI が要件をタスクに分解し、次のタスクを取って完了にできる", async () => {
+    const client = await connect();
+    await client.callTool({ name: "eni_create", arguments: { kind: "requirement", title: "ログイン" } });
+    const many = await client.callTool({
+      name: "eni_create_many",
+      arguments: {
+        items: [
+          { kind: "task", title: "画面を作る", links: ["REQ-001"], priority: "must" },
+          { kind: "task", title: "API を作る", links: ["REQ-001"] },
+        ],
+      },
+    });
+    expect(text(many)).toContain("2 件");
+    const next = JSON.parse(text(await client.callTool({ name: "eni_next_task", arguments: {} })));
+    expect(next.task.id).toBe("TASK-001");
+    expect(next.context[0].id).toBe("REQ-001");
+    await client.callTool({ name: "eni_update", arguments: { id: "TASK-001", status: "done" } });
+    expect((await store.get("TASK-001")).status).toBe("done");
+  });
+
+  it("誤った入力はエラーとして返す（例外で落ちない）", async () => {
+    const client = await connect();
+    const r = await client.callTool({ name: "eni_update", arguments: { id: "TASK-404", status: "done" } });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("TASK-404");
+  });
+});
+
+describe("HTTP API", () => {
+  it("作成・取得・更新・一覧ができ、エラーは適切なステータスを返す", async () => {
+    const app = createApp(store);
+    const post = await app.request("/api/artifacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "idea", title: "音声メモ" }),
+    });
+    expect(post.status).toBe(201);
+    expect((await post.json()).value.id).toBe("IDEA-001");
+
+    const patch = await app.request("/api/artifacts/IDEA-001", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "considering" }),
+    });
+    expect((await patch.json()).value.status).toBe("considering");
+
+    const list = await (await app.request("/api/artifacts?kind=idea")).json();
+    expect(list).toHaveLength(1);
+
+    expect((await app.request("/api/artifacts/IDEA-999")).status).toBe(404);
+    const bad = await app.request("/api/artifacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "idea", title: "" }),
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it("アイデア → 要件 → テスト項目の流れを API で回せる", async () => {
+    const app = createApp(store);
+    await store.create({ kind: "idea", title: "音声メモ" });
+    const req = await (await app.request("/api/ideas/IDEA-001/requirement", { method: "POST" })).json();
+    await store.update(req.value.id, { body: "## 受け入れ条件\n\n- 録音できる\n- 文字起こしされる" });
+    const tests = await (await app.request(`/api/requirements/${req.value.id}/tests`, { method: "POST" })).json();
+    expect(tests.value.map((t: { title: string }) => t.title)).toEqual(["録音できる", "文字起こしされる"]);
+    const trace = await (await app.request("/api/artifacts/REQ-001/trace")).json();
+    expect(trace.upstream[0].id).toBe("IDEA-001");
+    expect(trace.downstream).toHaveLength(2);
+  });
+});
