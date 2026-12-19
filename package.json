@@ -1,0 +1,22 @@
+{
+  "name": "eni-monorepo",
+  "private": true,
+  "description": "エニ：企画から実装・保守運用まで伴走する開発支援ツール",
+  "license": "MIT",
+  "workspaces": [
+    "packages/eni",
+    "packages/web"
+  ],
+  "scripts": {
+    "build": "npm run build -w packages/eni && npm run build -w packages/web",
+    "test": "npm test -w packages/eni",
+    "typecheck": "npm run typecheck -w packages/eni && npm run typecheck -w packages/web",
+    "dev": "npm run dev -w packages/web",
+    "serve": "node packages/eni/dist/cli/index.js serve",
+    "mcp": "node packages/eni/dist/cli/index.js mcp",
+    "eni": "node packages/eni/dist/cli/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
