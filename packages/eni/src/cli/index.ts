@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { serve } from "@hono/node-server";
+import { EniStore, KINDS, KIND_INFO, type Kind } from "../core/index.js";
+import { runMcpStdio, VERSION } from "../mcp/server.js";
+import { createApp } from "../server/app.js";
+
+const HELP = `エニ ${VERSION} — 企画から保守運用まで伴走する開発支援ツール
+
+使い方:
+  eni init [--name <プロジェクト名>]   .eni/ を作る
+  eni serve [--port 4000]             Web UI と API を起動する
+  eni mcp                             MCP サーバーを stdio で起動する（AI から使う）
+  eni add <種類> <タイトル>            成果物を作る（種類: ${KINDS.join(", ")}）
+  eni list [<種類>]                    成果物を一覧する
+  eni next                            次に取り組むタスクを表示する
+
+共通オプション:
+  --root <フォルダ>   対象のリポジトリ（既定: 環境変数 ENI_ROOT、なければ現在のフォルダ）
+  --no-commit         Git に自動コミットしない
+`;
+
+function webDir(): string | undefined {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    process.env.ENI_WEB_DIR,
+    path.resolve(here, "../../web"), // npm パッケージとして配布する場合
+    path.resolve(here, "../../../web/dist"), // このリポジトリから動かす場合
+  ].filter(Boolean) as string[];
+  return candidates.find((d) => existsSync(path.join(d, "index.html")));
+}
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      root: { type: "string" },
+      port: { type: "string" },
+      host: { type: "string" },
+      name: { type: "string" },
+      "no-commit": { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
+    },
+  });
+  const [command, ...rest] = positionals;
+  if (values.version) return void console.log(VERSION);
+  if (values.help || !command) return void console.log(HELP);
+
+  const root = path.resolve(values.root ?? process.env.ENI_ROOT ?? process.cwd());
+  const store = await EniStore.open(root, values["no-commit"] ? { autoCommit: false } : {});
+
+  switch (command) {
+    case "init": {
+      const already = await store.isInitialized();
+      const r = await store.init(values.name);
+      console.log(already ? `既に初期化されています: ${store.dir}` : `.eni/ を作りました: ${store.dir}`);
+      if (r.git.warning) console.log(r.git.warning);
+      return;
+    }
+    case "serve": {
+      const port = Number(values.port ?? process.env.PORT ?? 4000);
+      const hostname = values.host ?? "127.0.0.1";
+      const dir = webDir();
+      const app = createApp(store, { webDir: dir });
+      serve({ fetch: app.fetch, port, hostname }, (info) => {
+        console.log(`エニを起動しました: http://${hostname === "0.0.0.0" ? "localhost" : hostname}:${info.port}`);
+        console.log(`対象: ${root}`);
+        if (!dir) console.log("Web UI が見つかりません。`npm run build` を実行してください（API のみ提供中）");
+      });
+      return;
+    }
+    case "mcp": {
+      // stdout は MCP の通信に使うため、ログは stderr に出す
+      if (!(await store.isInitialized())) console.error(`警告: ${root} に .eni/ がありません。先に \`eni init\` を実行してください`);
+      await runMcpStdio(store);
+      return;
+    }
+    case "add": {
+      const [kind, ...titleParts] = rest;
+      if (!KINDS.includes(kind as Kind) || !titleParts.length) {
+        throw new Error(`使い方: eni add <${KINDS.join("|")}> <タイトル>`);
+      }
+      const r = await store.create({ kind: kind as Kind, title: titleParts.join(" ") });
+      console.log(`${r.value.id} ${r.value.title}`);
+      return;
+    }
+    case "list": {
+      const kind = rest[0] as Kind | undefined;
+      if (kind && !KINDS.includes(kind)) throw new Error(`種類は ${KINDS.join(", ")} のいずれかです`);
+      for (const a of await store.list({ kind })) {
+        const label = KIND_INFO[a.kind].statusLabels[a.status] ?? a.status;
+        console.log(`${a.id.padEnd(9)} [${label}] ${a.title}${a.links.length ? `  → ${a.links.join(", ")}` : ""}`);
+      }
+      return;
+    }
+    case "next": {
+      const n = await store.nextTask();
+      if (!n) return void console.log("取り組めるタスクがありません");
+      console.log(`${n.task.id} ${n.task.title}（${n.reason}）`);
+      for (const c of n.context) console.log(`  背景: ${c.id} ${c.title}`);
+      for (const t of n.tests) console.log(`  テスト: ${t.id} ${t.title}`);
+      return;
+    }
+    default:
+      console.log(HELP);
+      process.exitCode = 1;
+  }
+}
+
+main().catch((e) => {
+  console.error(`エラー: ${(e as Error).message}`);
+  process.exit(1);
+});
