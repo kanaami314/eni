@@ -56,8 +56,11 @@ try {
     if (!second.includes("もう起動しています")) throw new Error(`2 回目の起動で使い回しませんでした:\n${second}`);
     console.log("実行ファイルの確認: OK");
   } finally {
+    // Windows では終わりきる前のプロセスが作業フォルダをつかんだままなので、終了を待ってから消す
+    const exited = server.exitCode !== null ? Promise.resolve() : new Promise((r) => server.once("exit", r));
     server.kill();
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 10000))]);
   }
 } finally {
-  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
