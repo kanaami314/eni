@@ -2,11 +2,11 @@
 id: TEST-017
 kind: test
 title: アイデアからノートを作ると、そのアイデアとつながる
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:36:16.833Z
-updated: 2026-12-20T04:36:16.833Z
+updated: 2026-12-20T04:36:17.753Z
 ---
 
 ## 確認手順
