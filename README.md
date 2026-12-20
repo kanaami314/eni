@@ -43,6 +43,8 @@ node ~/eni/packages/eni/dist/cli/index.js serve
 ```
 
 `--root` でフォルダを指定することもできます（例: `eni serve --root ~/work/my-app`）。
+
+`eni serve` は既定で `127.0.0.1` だけで待ち受け、`localhost` / `127.0.0.1` / `::1` 以外の Host と、別サイトからの書き込みを 403 で拒否します。別の端末から開くときは `--host 0.0.0.0` に加えて、そのときのホスト名を `ENI_ALLOWED_HOSTS=my-pc.local` のように（カンマ区切りで）指定してください。
 エイリアスを作っておくと楽です: `alias eni="node ~/eni/packages/eni/dist/cli/index.js"`
 
 ### AI から使う（MCP）

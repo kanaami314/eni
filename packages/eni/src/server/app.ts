@@ -10,6 +10,8 @@ import {
   KINDS,
   KIND_INFO,
   PRIORITIES,
+  allowedHostsFor,
+  checkLocalRequest,
   createInputSchema,
   issueFromImprovement,
   kindSchema,
@@ -22,6 +24,7 @@ const STATUS: Record<EniError["code"], ContentfulStatusCode> = {
   conflict: 409,
   not_initialized: 409,
   external: 502,
+  forbidden: 403,
 };
 
 const MIME: Record<string, string> = {
@@ -38,6 +41,8 @@ const MIME: Record<string, string> = {
 export interface AppOptions {
   /** ビルド済み Web UI のフォルダ。なければ API だけを提供する */
   webDir?: string;
+  /** 受け付けるホスト名。既定はループバック（localhost, 127.0.0.1, ::1）のみ */
+  allowedHosts?: string[];
 }
 
 /** Web UI 向けの HTTP API（と UI の配信）を作る */
@@ -54,6 +59,22 @@ export function createApp(store: EniStore, options: AppOptions = {}): Hono {
   });
 
   const api = new Hono();
+  const allowedHosts = options.allowedHosts ?? allowedHostsFor();
+
+  // 他サイトからの書き込み（CSRF）と DNS リバインディングを防ぐ
+  api.use("*", async (c, next) => {
+    const result = checkLocalRequest(
+      {
+        method: c.req.method,
+        host: c.req.header("host") ?? new URL(c.req.url).host,
+        origin: c.req.header("origin"),
+        fetchSite: c.req.header("sec-fetch-site"),
+      },
+      allowedHosts,
+    );
+    if (!result.ok) return c.json({ error: result.reason, code: "forbidden" }, 403);
+    await next();
+  });
 
   api.get("/meta", async (c) =>
     c.json({

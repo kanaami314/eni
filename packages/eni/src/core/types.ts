@@ -130,7 +130,7 @@ export interface ListFilter {
 export class EniError extends Error {
   constructor(
     message: string,
-    public readonly code: "not_found" | "invalid" | "conflict" | "not_initialized" | "external" = "invalid",
+    public readonly code: "not_found" | "invalid" | "conflict" | "not_initialized" | "external" | "forbidden" = "invalid",
   ) {
     super(message);
     this.name = "EniError";

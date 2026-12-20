@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
-import { EniStore, KINDS, KIND_INFO, type Kind } from "../core/index.js";
+import { EniStore, KINDS, KIND_INFO, type Kind, allowedHostsFor } from "../core/index.js";
 import { runMcpStdio, VERSION } from "../mcp/server.js";
 import { createApp } from "../server/app.js";
 
@@ -65,10 +65,14 @@ async function main(): Promise<void> {
       const port = Number(values.port ?? process.env.PORT ?? 4000);
       const hostname = values.host ?? "127.0.0.1";
       const dir = webDir();
-      const app = createApp(store, { webDir: dir });
+      const extra = (process.env.ENI_ALLOWED_HOSTS ?? "").split(",");
+      const app = createApp(store, { webDir: dir, allowedHosts: allowedHostsFor(hostname, extra) });
       serve({ fetch: app.fetch, port, hostname }, (info) => {
         console.log(`エニを起動しました: http://${hostname === "0.0.0.0" ? "localhost" : hostname}:${info.port}`);
         console.log(`対象: ${root}`);
+        if (hostname === "0.0.0.0" || hostname === "::") {
+          console.log("他の端末から開く場合は、そのときのホスト名を ENI_ALLOWED_HOSTS（カンマ区切り）に指定してください");
+        }
         if (!dir) console.log("Web UI が見つかりません。`npm run build` を実行してください（API のみ提供中）");
       });
       return;
