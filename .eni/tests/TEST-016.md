@@ -2,11 +2,11 @@
 id: TEST-016
 kind: test
 title: マイルストーン（MS-001）を予定日つきで作れ、リンクしたタスクの完了数が見える
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:32:22.851Z
-updated: 2026-12-20T04:32:22.851Z
+updated: 2026-12-20T04:32:23.990Z
 ---
 
 ## 確認手順
