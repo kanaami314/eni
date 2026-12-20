@@ -1,5 +1,7 @@
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
   type EniStore,
@@ -8,11 +10,14 @@ import {
   KIND_INFO,
   PRIORITIES,
   ID_PATTERN,
+  PROMPTS,
+  buildPrompt,
   issueFromImprovement,
   summarize,
 } from "../core/index.js";
 
-export const VERSION = "0.1.0";
+// src/mcp と dist/mcp のどちらから読んでも packages/eni/package.json を指す
+export const VERSION: string = createRequire(import.meta.url)("../../package.json").version;
 
 const kindDoc = KINDS.map(
   (k) => `${k}（${KIND_INFO[k].label}, ${KIND_INFO[k].prefix}-001, 状態: ${KIND_INFO[k].statuses.join("/")}）`,
@@ -23,7 +28,8 @@ const INSTRUCTIONS = `エニは開発の企画から保守運用までの成果�
 成果物は links でつながります（タスク → 要件、テスト → 要件、要件 → アイデア、設計 → 要件 のように、下流から上流へリンクします）。
 作業を始めるときは eni_overview と eni_next_task で状況と背景をつかみ、実装が終わったら eni_update でタスクを done にしてください。
 大きなタスクは eni_create で小さなタスク（30分〜半日）に分け、元の要件にリンクしてください。
-書き込みはすべて自動で Git にコミットされるので、eni_history と eni_restore で戻せます。`;
+書き込みはすべて自動で Git にコミットされるので、eni_history と eni_restore で戻せます。
+作業手順はプロンプトとしても用意しています: ${PROMPTS.map((p) => `${p.name}（${p.title}）`).join("、")}。`;
 
 const idArg = z.string().regex(ID_PATTERN).describe("成果物の ID（例: TASK-003）");
 const idList = z.array(z.string().regex(ID_PATTERN));
@@ -246,6 +252,27 @@ export function createMcpServer(store: EniStore): McpServer {
       return ok(r.value, `${id} を ${commit} の時点に戻しました。${gitNote(r.git) ?? ""}`);
     },
   );
+
+  // 作業手順のプロンプト（Claude Code では /mcp__eni__next_task のようなスラッシュコマンドになる）
+  for (const p of PROMPTS) {
+    const argsSchema = Object.fromEntries(
+      p.args.map((a) => [a.name, a.required ? z.string().describe(a.description) : z.string().optional().describe(a.description)]),
+    );
+    server.registerPrompt(
+      p.name,
+      { title: p.title, description: p.description, argsSchema },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (async (args: Record<string, string | undefined>) => {
+        try {
+          const text = await buildPrompt(store, p.name, args ?? {});
+          return { description: p.title, messages: [{ role: "user", content: { type: "text", text } }] };
+        } catch (e) {
+          const code = e instanceof EniError && e.code !== "invalid" && e.code !== "not_found" ? ErrorCode.InternalError : ErrorCode.InvalidParams;
+          throw new McpError(code, `エラー: ${(e as Error).message}`);
+        }
+      }) as never,
+    );
+  }
 
   return server;
 }
