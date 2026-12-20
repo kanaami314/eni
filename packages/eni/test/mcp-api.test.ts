@@ -181,3 +181,31 @@ describe("HTTP API の他サイト対策", () => {
     expect((await app.request("/api/meta", { headers: { Host: "0.0.0.0:4000" } })).status).toBe(403);
   });
 });
+
+describe("同時編集の衝突（API・MCP）", () => {
+  it("API は古い baseUpdated での更新を 409 で断る", async () => {
+    const app = createApp(store);
+    const a = (await store.create({ kind: "idea", title: "音声メモ" })).value;
+    await store.update(a.id, { body: "AI が先に書いた" });
+    const res = await app.request(`/api/artifacts/${a.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "画面で書いた", baseUpdated: a.updated }),
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("conflict");
+  });
+
+  it("MCP の eni_update も baseUpdated を受け取り、衝突をエラーとして返す", async () => {
+    const client = await connect();
+    const a = (await store.create({ kind: "idea", title: "音声メモ" })).value;
+    await store.update(a.id, { body: "画面で先に書いた" });
+    const r = await client.callTool({
+      name: "eni_update",
+      arguments: { id: a.id, body: "AI が書いた", baseUpdated: a.updated },
+    });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("更新されています");
+    expect((await store.get(a.id)).body).toBe("画面で先に書いた");
+  });
+});

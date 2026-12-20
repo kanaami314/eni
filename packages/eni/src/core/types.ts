@@ -116,6 +116,11 @@ export const updateInputSchema = z.object({
   /** リンクを外す */
   removeLinks: z.array(idSchema).optional(),
   issue: z.string().optional(),
+  /**
+   * 編集を始めたときに読んだ updated。指定すると、そのあとに別の誰か（UI や AI）が
+   * 保存していた場合は上書きせず conflict エラーにする（楽観ロック）
+   */
+  baseUpdated: z.string().optional(),
 });
 export type UpdateInput = z.infer<typeof updateInputSchema>;
 
