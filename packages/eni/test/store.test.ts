@@ -199,3 +199,41 @@ describe("補助関数", () => {
     expect(d.body).toContain("IMP-001");
   });
 });
+
+describe("同時編集の衝突検知（楽観ロック）", () => {
+  it("baseUpdated が最新と同じなら更新できる", async () => {
+    const store = await freshStore();
+    const a = (await store.create({ kind: "idea", title: "音声メモ" })).value;
+    const r = await store.update(a.id, { body: "画面から", baseUpdated: a.updated });
+    expect(r.value.body).toBe("画面から");
+  });
+
+  it("編集を始めたあとに別の誰かが保存していたら conflict にし、上書きしない", async () => {
+    const store = await freshStore();
+    const a = (await store.create({ kind: "idea", title: "音声メモ" })).value;
+    await store.update(a.id, { body: "AI が先に書いた" });
+    await expect(store.update(a.id, { body: "画面で書いた", baseUpdated: a.updated })).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect((await store.get(a.id)).body).toBe("AI が先に書いた");
+  });
+
+  it("baseUpdated を渡さなければ、これまでどおり後から保存した方が反映される", async () => {
+    const store = await freshStore();
+    const a = (await store.create({ kind: "idea", title: "音声メモ" })).value;
+    await store.update(a.id, { body: "1回目" });
+    expect((await store.update(a.id, { body: "2回目" })).value.body).toBe("2回目");
+  });
+
+  it("同じミリ秒に続けて保存しても updated は必ず変わる", async () => {
+    const fixed = new Date("2026-12-20T00:00:00.000Z");
+    const store = await EniStore.open(dir, { autoCommit: false, now: () => fixed });
+    await store.init("テスト");
+    const a = (await store.create({ kind: "idea", title: "音声メモ" })).value;
+    const b = (await store.update(a.id, { body: "1回目" })).value;
+    expect(b.updated).not.toBe(a.updated);
+    await expect(store.update(a.id, { body: "2回目", baseUpdated: a.updated })).rejects.toMatchObject({
+      code: "conflict",
+    });
+  });
+});
