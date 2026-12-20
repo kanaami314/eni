@@ -2,11 +2,11 @@
 id: TEST-015
 kind: test
 title: タスクに開始日と期限を付け外しでき、.eni/ のファイルに start / due として保存される
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:32:22.631Z
-updated: 2026-12-20T04:32:22.631Z
+updated: 2026-12-20T04:32:23.757Z
 ---
 
 ## 確認手順
