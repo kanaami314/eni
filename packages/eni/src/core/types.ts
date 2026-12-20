@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** 成果物の種類（開発の6工程に対応） */
-export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement"] as const;
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "milestone"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface KindInfo {
@@ -15,6 +15,8 @@ export interface KindInfo {
   statuses: readonly string[];
   /** 状態の表示名 */
   statusLabels: Record<string, string>;
+  /** 終わった扱いの状態（期限を過ぎても「遅れ」にしない） */
+  closed: readonly string[];
 }
 
 export const KIND_INFO: Record<Kind, KindInfo> = {
@@ -24,6 +26,7 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     label: "アイデア",
     statuses: ["memo", "considering", "adopted", "rejected"],
     statusLabels: { memo: "メモ", considering: "検討中", adopted: "採用", rejected: "却下" },
+    closed: ["adopted", "rejected"],
   },
   requirement: {
     prefix: "REQ",
@@ -31,6 +34,7 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     label: "要件",
     statuses: ["draft", "agreed", "done"],
     statusLabels: { draft: "下書き", agreed: "合意済み", done: "完了" },
+    closed: ["done"],
   },
   design: {
     prefix: "ARCH",
@@ -38,6 +42,7 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     label: "設計",
     statuses: ["draft", "current", "obsolete"],
     statusLabels: { draft: "下書き", current: "最新", obsolete: "廃止" },
+    closed: ["current", "obsolete"],
   },
   task: {
     prefix: "TASK",
@@ -45,6 +50,7 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     label: "タスク",
     statuses: ["todo", "doing", "done"],
     statusLabels: { todo: "Todo", doing: "Doing", done: "Done" },
+    closed: ["done"],
   },
   test: {
     prefix: "TEST",
@@ -52,6 +58,7 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     label: "テスト",
     statuses: ["todo", "pass", "fail"],
     statusLabels: { todo: "未実施", pass: "OK", fail: "NG" },
+    closed: ["pass"],
   },
   improvement: {
     prefix: "IMP",
@@ -59,13 +66,22 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     label: "改善",
     statuses: ["open", "issued", "done", "wontfix"],
     statusLabels: { open: "未対応", issued: "issue化済み", done: "対応済み", wontfix: "対応しない" },
+    closed: ["done", "wontfix"],
+  },
+  milestone: {
+    prefix: "MS",
+    dir: "milestones",
+    label: "マイルストーン",
+    statuses: ["open", "done"],
+    statusLabels: { open: "予定", done: "達成" },
+    closed: ["done"],
   },
 };
 
 export const PRIORITIES = ["must", "should", "could"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
-export const ID_PATTERN = /^(IDEA|REQ|ARCH|TASK|TEST|IMP)-(\d{3,})$/;
+export const ID_PATTERN = /^(IDEA|REQ|ARCH|TASK|TEST|IMP|MS)-(\d{3,})$/;
 
 /** 成果物1件。ファイルの front matter と本文に対応する */
 export interface Artifact {
@@ -79,6 +95,10 @@ export interface Artifact {
   links: string[];
   /** 改善を issue 化したときの URL */
   issue?: string;
+  /** 開始日（YYYY-MM-DD） */
+  start?: string;
+  /** 期限。マイルストーンでは予定日（YYYY-MM-DD） */
+  due?: string;
   created: string;
   updated: string;
   /** Markdown 本文 */
@@ -92,6 +112,19 @@ export const kindSchema = z.enum(KINDS);
 export const prioritySchema = z.enum(PRIORITIES);
 export const idSchema = z.string().regex(ID_PATTERN, "ID は TASK-001 のような形式です");
 
+/** 日付（YYYY-MM-DD）。存在しない日付（2月30日など）は受け付けない */
+export const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "日付は 2026-01-31 のような形式です")
+  .refine(isValidDate, "存在しない日付です");
+
+export function isValidDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
 export const createInputSchema = z.object({
   kind: kindSchema,
   title: z.string().trim().min(1, "タイトルは必須です").max(200),
@@ -100,6 +133,8 @@ export const createInputSchema = z.object({
   priority: prioritySchema.optional(),
   tags: z.array(z.string()).optional(),
   links: z.array(idSchema).optional(),
+  start: dateSchema.optional(),
+  due: dateSchema.optional(),
 });
 export type CreateInput = z.infer<typeof createInputSchema>;
 
@@ -116,6 +151,9 @@ export const updateInputSchema = z.object({
   /** リンクを外す */
   removeLinks: z.array(idSchema).optional(),
   issue: z.string().optional(),
+  /** null で消す */
+  start: dateSchema.nullable().optional(),
+  due: dateSchema.nullable().optional(),
   /**
    * 編集を始めたときに読んだ updated。指定すると、そのあとに別の誰か（UI や AI）が
    * 保存していた場合は上書きせず conflict エラーにする（楽観ロック）

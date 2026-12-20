@@ -31,12 +31,14 @@ const INSTRUCTIONS = `エニは開発の企画から保守運用までの成果�
 成果物は links でつながります（タスク → 要件、テスト → 要件、要件 → アイデア、設計 → 要件 のように、下流から上流へリンクします）。
 作業を始めるときは eni_overview と eni_next_task で状況と背景をつかみ、実装が終わったら eni_update でタスクを done にしてください。
 大きなタスクは eni_create で小さなタスク（30分〜半日）に分け、元の要件にリンクしてください。
+タスクには start（開始日）と due（期限）を YYYY-MM-DD で付けられます。節目の日付は milestone（マイルストーン）として作り、タスクからリンクします。期限の状況は eni_schedule で確かめてください。
 本文を書き換えるときは、eni_get で読んだ updated を eni_update の baseUpdated に渡すと、人が画面で同時に編集した内容を上書きせずに済みます。
 書き込みはすべて自動で Git にコミットされるので、eni_history と eni_restore で戻せます。
 作業手順はプロンプトとしても用意しています: ${PROMPTS.map((p) => `${p.name}（${p.title}）`).join("、")}。`;
 
 const idArg = z.string().regex(ID_PATTERN).describe("成果物の ID（例: TASK-003）");
 const idList = z.array(z.string().regex(ID_PATTERN));
+const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -127,7 +129,9 @@ export function createMcpServer(store: EniStore): McpServer {
       status: z.string().optional().describe("省略時はその種類の最初の状態"),
       priority: z.enum(PRIORITIES).optional(),
       tags: z.array(z.string()).optional(),
-      links: idList.optional().describe("リンク先（上流）の ID"),
+      links: idList.optional().describe("リンク先（上流）の ID。マイルストーンに入れるタスクは MS-001 にもリンクする"),
+      start: dateArg.optional().describe("開始日（YYYY-MM-DD）"),
+      due: dateArg.optional().describe("期限。マイルストーンでは予定日（YYYY-MM-DD）"),
     },
     async (args) => {
       const r = await store.create(args);
@@ -149,6 +153,8 @@ export function createMcpServer(store: EniStore): McpServer {
             priority: z.enum(PRIORITIES).optional(),
             tags: z.array(z.string()).optional(),
             links: idList.optional(),
+            start: dateArg.optional(),
+            due: dateArg.optional(),
           }),
         )
         .min(1)
@@ -173,6 +179,8 @@ export function createMcpServer(store: EniStore): McpServer {
       tags: z.array(z.string()).optional(),
       addLinks: idList.optional(),
       removeLinks: idList.optional(),
+      start: dateArg.nullable().optional().describe("開始日。null で消す"),
+      due: dateArg.nullable().optional().describe("期限。null で消す"),
       baseUpdated: z
         .string()
         .optional()
@@ -204,6 +212,17 @@ export function createMcpServer(store: EniStore): McpServer {
       const n = await store.nextTask();
       return n ? ok(n) : ok(null, "取り組めるタスクがありません。要件から eni_create でタスクを作ってください。");
     },
+    true,
+  );
+
+  tool(
+    "eni_schedule",
+    "スケジュール: 期限切れ・期限間近（3日以内）の成果物、期間内の予定（開始日・期限）、マイルストーンと進み具合、日付のないタスク。「今週の期限は？」などに使う",
+    {
+      from: dateArg.optional().describe("この日以降にかかるものだけ（YYYY-MM-DD）"),
+      to: dateArg.optional().describe("この日以前にかかるものだけ（YYYY-MM-DD）"),
+    },
+    async (args) => ok(await store.schedule(args)),
     true,
   );
 

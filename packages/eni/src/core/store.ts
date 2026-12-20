@@ -15,6 +15,7 @@ import {
   KINDS,
   KIND_INFO,
   createInputSchema,
+  dateSchema,
   idSchema,
   kindFromId,
   updateInputSchema,
@@ -72,7 +73,52 @@ export interface Overview {
   counts: Record<Kind, Record<string, number>>;
   recent: ArtifactSummary[];
   nextTask: { id: string; title: string; status: string } | null;
+  /** 期限切れ・期限間近（画面の通知に使う） */
+  deadlines: Deadlines;
 }
+
+export interface ScheduleItem extends ArtifactSummary {
+  /** 終わった状態か（タスクなら done） */
+  closed: boolean;
+  /** 期限を過ぎて終わっていない */
+  overdue: boolean;
+  /** 期限まであと何日か（今日なら 0、過ぎていれば負）。期限がなければなし */
+  daysLeft?: number;
+  /** リンクしているマイルストーンの ID */
+  milestone?: string;
+}
+
+export interface MilestoneProgress extends ScheduleItem {
+  /** このマイルストーンにリンクしているタスク */
+  tasks: { total: number; done: number };
+}
+
+export interface Deadlines {
+  /** 今日（ローカル時刻、YYYY-MM-DD） */
+  today: string;
+  /** 期限切れ。期限の古い順 */
+  overdue: ScheduleItem[];
+  /** 今日から DUE_SOON_DAYS 日以内に期限が来る。期限の近い順 */
+  soon: ScheduleItem[];
+}
+
+export interface ScheduleFilter {
+  /** この日以降にかかるものだけ（YYYY-MM-DD） */
+  from?: string;
+  /** この日以前にかかるものだけ（YYYY-MM-DD） */
+  to?: string;
+}
+
+export interface Schedule extends Deadlines {
+  /** 開始日か期限があるもの（マイルストーンを除く）。始まりの早い順 */
+  items: ScheduleItem[];
+  milestones: MilestoneProgress[];
+  /** 日付が決まっていない、終わっていないタスク */
+  unscheduled: ArtifactSummary[];
+}
+
+/** 何日前から「期限間近」として知らせるか */
+export const DUE_SOON_DAYS = 3;
 
 const PRIORITY_ORDER: Record<string, number> = { must: 0, should: 1, could: 2 };
 
@@ -227,6 +273,7 @@ export class EniStore {
     assertStatus(data.kind, status);
     const links = unique(data.links ?? []);
     await this.assertLinks(links);
+    assertDateOrder(data.start, data.due);
     const stamp = this.now().toISOString();
 
     // 別プロセス（UI と MCP）が同時に作っても ID が重ならないよう排他作成する
@@ -238,6 +285,8 @@ export class EniStore {
         title: data.title,
         status,
         priority: data.priority,
+        start: data.start,
+        due: data.due,
         tags: unique(data.tags ?? []),
         links,
         created: stamp,
@@ -277,6 +326,9 @@ export class EniStore {
     if (data.priority !== undefined) next.priority = (data.priority ?? undefined) as Priority | undefined;
     if (data.tags !== undefined) next.tags = unique(data.tags);
     if (data.issue !== undefined) next.issue = data.issue || undefined;
+    if (data.start !== undefined) next.start = data.start ?? undefined;
+    if (data.due !== undefined) next.due = data.due ?? undefined;
+    assertDateOrder(next.start, next.due);
     let links = data.links !== undefined ? [...data.links] : [...current.links];
     if (data.addLinks) links.push(...data.addLinks);
     if (data.removeLinks) links = links.filter((l) => !data.removeLinks!.includes(l));
@@ -384,17 +436,20 @@ export class EniStore {
     const all = await this.readAll();
     const tasks = all.filter((a) => a.kind === "task");
     const doing = tasks.filter((t) => t.status === "doing").sort((a, b) => b.updated.localeCompare(a.updated));
+    // 優先度が同じなら、期限の近いものから
     const todo = tasks
       .filter((t) => t.status === "todo")
       .sort(
         (a, b) =>
-          (PRIORITY_ORDER[a.priority ?? ""] ?? 3) - (PRIORITY_ORDER[b.priority ?? ""] ?? 3) || compareId(a, b),
+          (PRIORITY_ORDER[a.priority ?? ""] ?? 3) - (PRIORITY_ORDER[b.priority ?? ""] ?? 3) ||
+          (a.due ?? "9999").localeCompare(b.due ?? "9999") ||
+          compareId(a, b),
       );
     const task = doing[0] ?? todo[0];
     if (!task) return null;
     const reason = doing[0]
       ? "作業中（Doing）のタスクがあります"
-      : `未着手のタスクのうち優先度が最も高いものです${task.priority ? `（${task.priority}）` : ""}`;
+      : `未着手のタスクのうち優先度が最も高いものです${task.priority ? `（${task.priority}）` : ""}${task.due ? `。期限は ${task.due} です` : ""}`;
     return this.buildTaskContext(task, all, reason);
   }
 
@@ -432,6 +487,74 @@ export class EniStore {
       counts,
       recent,
       nextTask: next ? { id: next.task.id, title: next.task.title, status: next.task.status } : null,
+      deadlines: this.deadlinesOf(all),
+    };
+  }
+
+  // ---------- スケジュール ----------
+
+  /** 今日（ローカル時刻） */
+  today(): string {
+    return localDay(this.now());
+  }
+
+  /** 期限とマイルストーンの一覧。from / to を指定すると、その期間にかかるものだけを返す */
+  async schedule(filter: ScheduleFilter = {}): Promise<Schedule> {
+    if (filter.from) dateSchema.parse(filter.from);
+    if (filter.to) dateSchema.parse(filter.to);
+    const all = await this.readAll();
+    const today = this.today();
+    const inRange = (a: Artifact) => {
+      const first = a.start ?? a.due;
+      const last = a.due ?? a.start;
+      if (!first || !last) return false;
+      return (!filter.to || first <= filter.to) && (!filter.from || last >= filter.from);
+    };
+    const items = all
+      .filter((a) => a.kind !== "milestone" && inRange(a))
+      .map((a) => this.scheduleItem(a, today))
+      .sort((a, b) => (a.start ?? a.due!).localeCompare(b.start ?? b.due!) || compareId(a, b));
+    // 期間内の予定がリンクしているマイルストーンは、予定日が期間外でも返す（まとまりとして見せるため）
+    const linked = new Set(items.flatMap((a) => a.links));
+    const milestones = all
+      .filter(
+        (a) => a.kind === "milestone" && (inRange(a) || linked.has(a.id) || (!a.due && !filter.from && !filter.to)),
+      )
+      .map((m) => {
+        const tasks = all.filter((a) => a.kind === "task" && a.links.includes(m.id));
+        return {
+          ...this.scheduleItem(m, today),
+          tasks: { total: tasks.length, done: tasks.filter((t) => t.status === "done").length },
+        };
+      })
+      .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || compareId(a, b));
+    const unscheduled = all
+      .filter((a) => a.kind === "task" && !a.start && !a.due && !isClosed(a))
+      .map(summarize);
+    return { ...this.deadlinesOf(all), items, milestones, unscheduled };
+  }
+
+  private deadlinesOf(all: Artifact[]): Deadlines {
+    const today = this.today();
+    const open = all.filter((a) => a.due && !isClosed(a)).map((a) => this.scheduleItem(a, today));
+    const byDue = (a: ScheduleItem, b: ScheduleItem) => a.due!.localeCompare(b.due!) || compareId(a, b);
+    return {
+      today,
+      overdue: open.filter((a) => a.overdue).sort(byDue),
+      soon: open.filter((a) => a.daysLeft! >= 0 && a.daysLeft! <= DUE_SOON_DAYS).sort(byDue),
+    };
+  }
+
+  private scheduleItem(a: Artifact, today: string): ScheduleItem {
+    const closed = isClosed(a);
+    const daysLeft = a.due ? daysBetween(today, a.due) : undefined;
+    const milestone = a.links.find((l) => l.startsWith(`${KIND_INFO.milestone.prefix}-`));
+    return {
+      ...summarize(a),
+      closed,
+      overdue: !closed && daysLeft !== undefined && daysLeft < 0,
+      ...(daysLeft !== undefined ? { daysLeft } : {}),
+      ...(milestone ? { milestone } : {}),
     };
   }
 
@@ -522,6 +645,26 @@ export function summarize(a: Artifact): ArtifactSummary {
   return rest;
 }
 
+function isClosed(a: { kind: Kind; status: string }): boolean {
+  return KIND_INFO[a.kind].closed.includes(a.status);
+}
+
+function assertDateOrder(start?: string, due?: string): void {
+  if (start && due && start > due) throw new EniError(`開始日（${start}）が期限（${due}）より後になっています`);
+}
+
+/** ローカル時刻での日付（YYYY-MM-DD） */
+export function localDay(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** from から to まで何日か（to が前なら負） */
+export function daysBetween(from: string, to: string): number {
+  const ms = (s: string) => Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
+  return Math.round((ms(to) - ms(from)) / 86_400_000);
+}
+
 function assertStatus(kind: Kind, status: string): void {
   const allowed = KIND_INFO[kind].statuses;
   if (!allowed.includes(status)) {
@@ -605,8 +748,10 @@ const ENI_README = `# .eni/
 | tasks/ | タスク | TASK-001 |
 | tests/ | テスト項目 | TEST-001 |
 | improvements/ | 改善メモ | IMP-001 |
+| milestones/ | マイルストーン（節目の日付） | MS-001 |
 
 手で編集しても構いません。\`links\` に書いた ID でつながりをたどれます。
+\`start\`（開始日）と \`due\`（期限）を 2026-01-31 の形で書くと、スケジュールに並びます。
 `;
 
 /**
