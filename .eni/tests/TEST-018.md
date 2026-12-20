@@ -2,11 +2,11 @@
 id: TEST-018
 kind: test
 title: 期限切れ・3日以内に期限が来るものが全体画面と上部の件数で分かり、許可すればブラウザ通知が1日1回届く
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:32:23.307Z
-updated: 2026-12-20T04:32:23.307Z
+updated: 2026-12-20T04:32:24.489Z
 ---
 
 ## 確認手順
