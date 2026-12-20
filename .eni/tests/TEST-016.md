@@ -2,11 +2,11 @@
 id: TEST-016
 kind: test
 title: ノートに書いたメモと手描きの絵が .eni/notes/ に保存され、Git に記録される
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:36:16.607Z
-updated: 2026-12-20T04:36:16.607Z
+updated: 2026-12-20T04:36:17.525Z
 ---
 
 ## 確認手順
