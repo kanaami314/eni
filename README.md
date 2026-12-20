@@ -62,6 +62,18 @@ Claude Desktop など他の MCP クライアントでも、コマンド `npx -y 
 | `eni_issue_from_improvement` | 改善メモから GitHub issue を作る（`dryRun` で下書き確認） |
 | `eni_history` / `eni_restore` | 変更履歴／過去の内容に戻す |
 
+#### MCP プロンプト（作業手順）
+
+よく使う作業の手順を、その時点の成果物の中身つきで渡すプロンプトです。Claude Code ではスラッシュコマンドとして使えます。
+
+| プロンプト | Claude Code での呼び方 | 内容 |
+| --- | --- | --- |
+| `next_task` | `/mcp__eni__next_task [taskId]` | 次のタスク（または指定したタスク）を、背景の要件・設計と関連テストつきで渡し、Doing → 実装 → Done → テスト結果の記録まで進めさせる |
+| `breakdown` | `/mcp__eni__breakdown REQ-001` | 要件を 30分〜半日のタスクに分け、受け入れ条件からテスト項目を作らせる |
+| `change_impact` | `/mcp__eni__change_impact REQ-001 変えたいこと` | リンクをたどって影響を受ける設計・タスク・テストを洗い出し、更新させる |
+
+プロンプトに対応していない AI ツールでは、`eni prompt next_task` などで同じ文面を表示して貼り付けられます。
+
 ### CLI
 
 ```
@@ -71,6 +83,7 @@ eni mcp                      MCP サーバーを stdio で起動する
 eni add <種類> <タイトル>     成果物を作る（idea, requirement, design, task, test, improvement）
 eni list [<種類>]             一覧
 eni next                     次に取り組むタスク
+eni prompt <名前> [引数...]   AI に渡す作業手順を表示する（next_task, breakdown, change_impact）
 共通: --root <フォルダ>  --no-commit
 ```
 

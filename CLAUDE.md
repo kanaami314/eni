@@ -4,7 +4,7 @@
 
 ## 作業の流れ
 
-1. `eni_next_task`（MCP）で次のタスクと背景の要件・設計を読む。MCP が使えないときは `.eni/tasks/` を直接読む
+1. `eni_next_task`（MCP）で次のタスクと背景の要件・設計を読む（`/mcp__eni__next_task` プロンプトなら手順ごと受け取れる）。MCP サーバーは `packages/eni/dist` を使うので、つながらないときは `npm install && npm run build` をしてから再接続する。それでも使えないときは `.eni/tasks/` を直接読むか `npm run -s eni -- prompt next_task` を使う
 2. 着手したらタスクを `doing` にする
 3. 実装し、`npm run build && npm test` を通す
 4. 終わったらタスクを `done` にし、関係するテスト項目（`.eni/tests/`）を確認して `pass` / `fail` にする
