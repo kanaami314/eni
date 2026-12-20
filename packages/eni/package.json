@@ -49,7 +49,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "prepack": "node scripts/copy-web.mjs",
-    "smoke": "node scripts/smoke-pack.mjs"
+    "smoke": "node scripts/smoke-pack.mjs",
+    "build:exe": "node scripts/build-exe.mjs",
+    "smoke:exe": "node scripts/smoke-exe.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.5",
@@ -61,6 +63,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "typescript": "~5.9.0",
     "vitest": "^5.1.2"
   }

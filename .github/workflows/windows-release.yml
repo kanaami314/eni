@@ -1,0 +1,49 @@
+name: Windows 版を作る
+
+# main に入るたびに eni.exe を作り直し、Releases の「latest-windows」に置き直す。
+# 利用者は https://github.com/kanaami314/eni/releases/download/latest-windows/eni-windows-x64.zip から入手できる。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: git config --global user.email "ci@example.com" && git config --global user.name "ci"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:exe -w packages/eni
+      - run: npm run smoke:exe -w packages/eni
+      - name: zip にまとめる
+        shell: pwsh
+        run: |
+          $dir = "eni-windows-x64"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item packages/eni/build/exe/eni.exe $dir/
+          Copy-Item packages/eni/windows/* $dir/
+          7z a -tzip eni-windows-x64.zip "$dir"
+      - name: Releases に置き直す
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-windows --cleanup-tag --yes || true
+          gh release create latest-windows eni-windows-x64.zip \
+            --target "$GITHUB_SHA" \
+            --title "エニ for Windows（最新版）" \
+            --notes "eni-windows-x64.zip をダウンロードして展開し、中の eni.exe をダブルクリックしてください。Node.js などのインストールは不要です。詳しくは zip 内の「はじめにお読みください.txt」をご覧ください。（${GITHUB_SHA::7} から自動で作成）" \
+            --latest
