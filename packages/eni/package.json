@@ -1,21 +1,55 @@
 {
-  "name": "@eni/eni",
+  "name": "eni-cli",
   "version": "0.1.0",
-  "description": "エニのコア・MCPサーバー・APIサーバー・CLI",
+  "description": "エニ：企画から実装・保守運用まで伴走する開発支援ツール（Web UI・MCP サーバー・CLI）",
   "license": "MIT",
   "type": "module",
+  "keywords": [
+    "mcp",
+    "claude-code",
+    "requirements",
+    "kanban",
+    "traceability",
+    "dev-tools"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kanaami314/eni.git",
+    "directory": "packages/eni"
+  },
+  "homepage": "https://github.com/kanaami314/eni#readme",
+  "bugs": "https://github.com/kanaami314/eni/issues",
   "bin": {
     "eni": "dist/cli/index.js"
   },
   "main": "dist/core/index.js",
   "types": "dist/core/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map",
+    "web",
+    "README.md",
+    "LICENSE"
   ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "node scripts/copy-web.mjs",
+    "smoke": "node scripts/smoke-pack.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.5",

@@ -24,41 +24,31 @@
 
 ## はじめかた
 
-Node.js 20 以上が必要です。
+Node.js 20 以上が必要です。管理したいリポジトリで次を実行します。
 
 ```bash
-git clone https://github.com/kanaami314/eni.git
-cd eni
-npm install
-npm run build
+cd ~/work/my-app      # 管理したいリポジトリ
+npx eni-cli init      # .eni/ を作る
+npx eni-cli serve     # → http://127.0.0.1:4000 を開く
 ```
 
-### 自分のプロジェクトで使う
-
-```bash
-cd ~/work/my-app                          # 管理したいリポジトリ
-node ~/eni/packages/eni/dist/cli/index.js init
-node ~/eni/packages/eni/dist/cli/index.js serve
-# → http://127.0.0.1:4000 を開く
-```
-
-`--root` でフォルダを指定することもできます（例: `eni serve --root ~/work/my-app`）。
+`--root` でフォルダを指定することもできます（例: `npx eni-cli serve --root ~/work/my-app`）。
+`npm install -g eni-cli` でインストールすると、`eni` コマンドとして使えます（`eni` という npm パッケージ名は別に存在するため、パッケージ名は `eni-cli` です）。
 
 `eni serve` は既定で `127.0.0.1` だけで待ち受け、`localhost` / `127.0.0.1` / `::1` 以外の Host と、別サイトからの書き込みを 403 で拒否します。別の端末から開くときは `--host 0.0.0.0` に加えて、そのときのホスト名を `ENI_ALLOWED_HOSTS=my-pc.local` のように（カンマ区切りで）指定してください。
-エイリアスを作っておくと楽です: `alias eni="node ~/eni/packages/eni/dist/cli/index.js"`
 
 ### AI から使う（MCP）
 
 Claude Code の場合、管理したいリポジトリで次を実行します。
 
 ```bash
-claude mcp add eni -- node ~/eni/packages/eni/dist/cli/index.js mcp --root .
+claude mcp add eni -- npx -y eni-cli mcp --root .
 ```
 
 そのあと Claude Code に「エニの次のタスクをやって」と頼むと、`eni_next_task` でタスクと背景（要件・設計）を読み、実装し、終わったらタスクを Done にします。
-Claude Desktop など他の MCP クライアントでも、コマンド `node <eniのパス>/packages/eni/dist/cli/index.js mcp --root <対象のパス>` を登録すれば使えます。
+Claude Desktop など他の MCP クライアントでも、コマンド `npx -y eni-cli mcp --root <対象のパス>` を登録すれば使えます。
 
-このリポジトリ自身にも `.mcp.json` が入っているので、ここで Claude Code を開くとエニの開発をエニで管理できます。
+このリポジトリ自身にも `.mcp.json` が入っているので、ここで Claude Code を開くとエニの開発をエニで管理できます（先に `npm install && npm run build` が必要です）。
 
 #### MCP ツール
 
@@ -74,6 +64,18 @@ Claude Desktop など他の MCP クライアントでも、コマンド `node <e
 | `eni_issue_from_improvement` | 改善メモから GitHub issue を作る（`dryRun` で下書き確認） |
 | `eni_history` / `eni_restore` | 変更履歴／過去の内容に戻す |
 
+#### MCP プロンプト（作業手順）
+
+よく使う作業の手順を、その時点の成果物の中身つきで渡すプロンプトです。Claude Code ではスラッシュコマンドとして使えます。
+
+| プロンプト | Claude Code での呼び方 | 内容 |
+| --- | --- | --- |
+| `next_task` | `/mcp__eni__next_task [taskId]` | 次のタスク（または指定したタスク）を、背景の要件・設計と関連テストつきで渡し、Doing → 実装 → Done → テスト結果の記録まで進めさせる |
+| `breakdown` | `/mcp__eni__breakdown REQ-001` | 要件を 30分〜半日のタスクに分け、受け入れ条件からテスト項目を作らせる |
+| `change_impact` | `/mcp__eni__change_impact REQ-001 変えたいこと` | リンクをたどって影響を受ける設計・タスク・テストを洗い出し、更新させる |
+
+プロンプトに対応していない AI ツールでは、`eni prompt next_task` などで同じ文面を表示して貼り付けられます。
+
 ### CLI
 
 ```
@@ -83,6 +85,7 @@ eni mcp                      MCP サーバーを stdio で起動する
 eni add <種類> <タイトル>     成果物を作る（idea, requirement, design, task, test, improvement）
 eni list [<種類>]             一覧
 eni next                     次に取り組むタスク
+eni prompt <名前> [引数...]   AI に渡す作業手順を表示する（next_task, breakdown, change_impact）
 共通: --root <フォルダ>  --no-commit
 ```
 
@@ -138,6 +141,16 @@ packages/
   eni/   コア（.eni/ の読み書き・リンク・Git）、MCP サーバー、HTTP API、CLI
   web/   Web UI（React + Vite + Mermaid）
 ```
+
+### npm への公開
+
+```bash
+npm run build
+npm run smoke -w packages/eni    # tarball を空のフォルダに入れて eni コマンドを試す
+npm publish -w packages/eni      # prepack で Web UI（packages/web/dist）と LICENSE を同梱する
+```
+
+バージョンは `packages/eni/package.json` の `version` が CLI と MCP サーバーにそのまま使われます。
 
 開発の進め方とバックログは、このリポジトリの `.eni/` で管理しています（`npm run serve` で見られます）。
 

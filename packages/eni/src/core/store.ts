@@ -389,6 +389,19 @@ export class EniStore {
     const reason = doing[0]
       ? "作業中（Doing）のタスクがあります"
       : `未着手のタスクのうち優先度が最も高いものです${task.priority ? `（${task.priority}）` : ""}`;
+    return this.buildTaskContext(task, all, reason);
+  }
+
+  /** 指定したタスクと、その背景（要件・設計・アイデア）と関連テスト */
+  async taskContext(id: string): Promise<NextTask> {
+    const all = await this.readAll();
+    const task = all.find((a) => a.id === id);
+    if (!task) throw new EniError(`${id} が見つかりません`, "not_found");
+    if (task.kind !== "task") throw new EniError(`${id} はタスクではありません`, "invalid");
+    return this.buildTaskContext(task, all, "指定されたタスクです");
+  }
+
+  private async buildTaskContext(task: Artifact, all: Artifact[], reason: string): Promise<NextTask> {
     const trace = await this.trace(task.id);
     const byId = new Map(all.map((a) => [a.id, a]));
     const context = trace.upstream.map((n) => byId.get(n.id)!).filter((a) => a.kind !== "task");

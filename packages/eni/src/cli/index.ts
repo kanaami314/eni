@@ -4,8 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
-import { EniStore, KINDS, KIND_INFO, type Kind } from "../core/index.js";
-import { allowedHostsFor } from "../core/request-guard.js";
+import { EniStore, KINDS, KIND_INFO, PROMPTS, allowedHostsFor, buildPrompt, type Kind } from "../core/index.js";
 import { runMcpStdio, VERSION } from "../mcp/server.js";
 import { createApp } from "../server/app.js";
 
@@ -18,6 +17,7 @@ const HELP = `エニ ${VERSION} — 企画から保守運用まで伴走する�
   eni add <種類> <タイトル>            成果物を作る（種類: ${KINDS.join(", ")}）
   eni list [<種類>]                    成果物を一覧する
   eni next                            次に取り組むタスクを表示する
+  eni prompt <名前> [引数...]          AI に渡す作業手順を表示する（名前: ${PROMPTS.map((p) => p.name).join(", ")}）
 
 共通オプション:
   --root <フォルダ>   対象のリポジトリ（既定: 環境変数 ENI_ROOT、なければ現在のフォルダ）
@@ -108,6 +108,26 @@ async function main(): Promise<void> {
       console.log(`${n.task.id} ${n.task.title}（${n.reason}）`);
       for (const c of n.context) console.log(`  背景: ${c.id} ${c.title}`);
       for (const t of n.tests) console.log(`  テスト: ${t.id} ${t.title}`);
+      return;
+    }
+    case "prompt": {
+      const [name, ...args] = rest;
+      const def = PROMPTS.find((p) => p.name === name);
+      if (!def) {
+        console.log("使い方: eni prompt <名前> [引数...]\n");
+        for (const p of PROMPTS) {
+          const usage = p.args.map((a) => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(" ");
+          console.log(`  ${`${p.name} ${usage}`.padEnd(36)}${p.title}`);
+        }
+        if (name) process.exitCode = 1;
+        return;
+      }
+      // 最後の引数には残りをまとめて渡す（例: eni prompt change_impact REQ-002 SSO にも対応する）
+      const last = def.args.length - 1;
+      const values = Object.fromEntries(
+        def.args.map((a, i) => [a.name, i === last ? args.slice(i).join(" ") || undefined : args[i]]),
+      );
+      console.log(await buildPrompt(store, name, values));
       return;
     }
     default:
