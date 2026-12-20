@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
-import { EniStore, KINDS, KIND_INFO, type Kind, allowedHostsFor } from "../core/index.js";
+import { EniStore, KINDS, KIND_INFO, type Kind } from "../core/index.js";
+import { allowedHostsFor } from "../core/request-guard.js";
 import { runMcpStdio, VERSION } from "../mcp/server.js";
 import { createApp } from "../server/app.js";
 
