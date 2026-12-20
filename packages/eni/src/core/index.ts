@@ -7,3 +7,4 @@ export type { CommitResult, HistoryEntry } from "./git.js";
 export * from "./request-guard.js";
 export * from "./launcher.js";
 export * from "./web-source.js";
+export * from "./drawing.js";

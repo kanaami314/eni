@@ -80,11 +80,11 @@ export function QuickAdd({
 }
 
 /** 一覧の1行。クリックで詳細パネルを開く */
-export function ArtifactRow({ a, children }: { a: Summary; children?: ReactNode }) {
+export function ArtifactRow({ a, children, onOpen }: { a: Summary; children?: ReactNode; onOpen?: () => void }) {
   const app = useApp();
   return (
     <li className={`row stage-${a.kind}`}>
-      <button type="button" className="row-main" onClick={() => app.open(a.id)}>
+      <button type="button" className="row-main" onClick={onOpen ?? (() => app.open(a.id))}>
         <IdTag id={a.id} />
         <span className="row-title">{a.title}</span>
         <PriorityMark priority={a.priority} />

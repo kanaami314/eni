@@ -3,11 +3,12 @@ import { api, STAGES, type GitInfo, type Kind, type Meta, type Overview, type St
 import { AppContext, type AppState } from "./context";
 import { Drawer } from "./Drawer";
 import { useDeadlineNotifications } from "./deadlineNotice";
+import { NotesView } from "./notes";
 import { ScheduleView } from "./schedule";
 import { Dashboard, DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
 
-type View = "home" | Stage | "schedule" | "history";
-const VIEWS: View[] = ["home", ...STAGES, "schedule", "history"];
+type View = "home" | Stage | "schedule" | "note" | "history";
+const VIEWS: View[] = ["home", ...STAGES, "schedule", "note", "history"];
 
 function viewFromHash(): View {
   const v = location.hash.replace(/^#\/?/, "").split("?")[0] as View;
@@ -114,6 +115,9 @@ export function App() {
               スケジュール
               <DeadlineBadge overview={overview} />
             </a>
+            <a href="#/note" aria-current={view === "note" ? "page" : undefined}>
+              ノート
+            </a>
             <a href="#/history" aria-current={view === "history" ? "page" : undefined}>
               履歴
             </a>
@@ -122,7 +126,7 @@ export function App() {
 
         <ThreadNav meta={meta} overview={overview} active={view} onSelect={go} />
 
-        <main className="main">
+        <main className={view === "note" ? "main main-wide" : "main"}>
           {view === "home" && <Dashboard overview={overview} />}
           {view === "idea" && <IdeasView />}
           {view === "requirement" && <RequirementsView />}
@@ -130,6 +134,7 @@ export function App() {
           {view === "task" && <TasksView />}
           {view === "test" && <TestsView />}
           {view === "improvement" && <ImprovementsView />}
+          {view === "note" && <NotesView />}
           {view === "schedule" && <ScheduleView />}
           {view === "history" && <HistoryView />}
         </main>

@@ -8,6 +8,7 @@ import {
   KINDS,
   KIND_INFO,
   PRIORITIES,
+  STAGES,
   allowedHostsFor,
   checkLocalRequest,
   createInputSchema,
@@ -84,6 +85,7 @@ export function createApp(store: EniStore, options: AppOptions = {}): Hono {
       root: store.root,
       initialized: await store.isInitialized(),
       kinds: Object.fromEntries(KINDS.map((k) => [k, KIND_INFO[k]])),
+      stages: STAGES,
       priorities: PRIORITIES,
     }),
   );
@@ -135,6 +137,10 @@ export function createApp(store: EniStore, options: AppOptions = {}): Hono {
     const body = (await c.req.json().catch(() => ({}))) as { dryRun?: boolean };
     return c.json(await issueFromImprovement(store, c.req.param("id"), { dryRun: body.dryRun }));
   });
+
+  api.get("/notes/:id/drawing", async (c) => c.json({ drawing: await store.getDrawing(c.req.param("id")) }));
+
+  api.put("/notes/:id/drawing", async (c) => c.json(await store.saveDrawing(c.req.param("id"), await c.req.json())));
 
   api.get("/history", async (c) => c.json(await store.history(Number(c.req.query("limit") ?? 50))));
 

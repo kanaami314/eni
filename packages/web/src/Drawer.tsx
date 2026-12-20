@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, kindOf, type Artifact, type Priority, type Summary } from "./api";
 import { useApp, useData } from "./context";
 import { Markdown } from "./Markdown";
+import { openNote } from "./notes";
 import { DueChip } from "./schedule";
 import { IdTag, StatusSelect } from "./ui";
 
@@ -324,6 +325,17 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
                   <button type="button" className="primary" onClick={() => setMode("edit")}>
                     編集
                   </button>
+                  {artifact.kind === "note" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        openNote(id);
+                      }}
+                    >
+                      ノートを開く
+                    </button>
+                  )}
                   {artifact.kind === "idea" && (
                     <button
                       type="button"

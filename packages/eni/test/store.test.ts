@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -173,6 +173,79 @@ describe("EniStore", () => {
     const restored = await store.restore("TASK-001", firstHash);
     expect(restored.value.title).toBe("最初のタイトル");
     expect(readFileSync(path.join(dir, ".eni/tasks/TASK-001.md"), "utf8")).toContain("最初のタイトル");
+  });
+});
+
+describe("ノート", () => {
+  const scene = (texts: string[], extra: object[] = []) => ({
+    elements: [
+      ...texts.map((t, i) => ({ id: `t${i}`, type: "text", text: t, x: 0, y: i * 10 })),
+      { id: "r", type: "rectangle", x: 0, y: 0 },
+      { id: "gone", type: "text", text: "消した文字", isDeleted: true },
+      ...extra,
+    ],
+    appState: { viewBackgroundColor: "#fff", scrollX: 120, selectedElementIds: { r: true } },
+    files: {},
+  });
+
+  it("アイデアにつながるノートを作り、手描きを .excalidraw として保存できる", async () => {
+    const store = await freshStore({ git: true });
+    await store.create({ kind: "idea", title: "オフラインで使う" });
+    const note = (await store.create({ kind: "note", title: "構想メモ", body: "まず書く", links: ["IDEA-001"] })).value;
+    expect(note.id).toBe("NOTE-001");
+    expect(note.status).toBe("active");
+    expect(await store.getDrawing("NOTE-001")).toBeNull();
+
+    const r = await store.saveDrawing("NOTE-001", scene(["同期", "キャッシュ"]));
+    expect(r.git.committed).toBe(true);
+    const file = JSON.parse(readFileSync(path.join(dir, ".eni/notes/NOTE-001.excalidraw"), "utf8"));
+    expect(file.type).toBe("excalidraw");
+    // 消した図形と、スクロール位置などの一時的な状態は残さない
+    expect(file.elements.map((e: { id: string }) => e.id)).toEqual(["t0", "t1", "r"]);
+    expect(file.appState).toEqual({ viewBackgroundColor: "#fff" });
+    expect(git("log", "-1", "--name-only", "--pretty=%s")).toContain(".eni/notes/NOTE-001.excalidraw");
+
+    // 同じ内容ならコミットしない
+    expect((await store.saveDrawing("NOTE-001", scene(["同期", "キャッシュ"]))).git.committed).toBe(false);
+
+    const read = await store.readNote("NOTE-001");
+    expect(read.body).toBe("まず書く");
+    expect(read.drawing).toEqual({ texts: ["同期", "キャッシュ"], elements: 3 });
+    expect((await store.trace("IDEA-001")).downstream.map((n) => n.id)).toEqual(["NOTE-001"]);
+  });
+
+  it("手描きを保存するとノートの版が進み、古い版をもとにしたメモの保存は衝突になる", async () => {
+    const store = await freshStore();
+    const note = (await store.create({ kind: "note", title: "n" })).value;
+    const r = await store.saveDrawing("NOTE-001", scene(["a"]));
+    expect(r.value.updated > note.updated).toBe(true);
+    await expect(store.update("NOTE-001", { body: "x", baseUpdated: note.updated })).rejects.toThrow("更新されています");
+    expect((await store.update("NOTE-001", { body: "x", baseUpdated: r.value.updated })).value.body).toBe("x");
+  });
+
+  it("使っていない画像は残さず、形式の違う内容は保存しない", async () => {
+    const store = await freshStore();
+    await store.create({ kind: "note", title: "n" });
+    const s = { ...scene([], [{ id: "img", type: "image", fileId: "f1" }]), files: { f1: { dataURL: "data:" }, f2: { dataURL: "data:" } } };
+    await store.saveDrawing("NOTE-001", s);
+    expect(Object.keys((await store.getDrawing("NOTE-001"))!.files)).toEqual(["f1"]);
+    await expect(store.saveDrawing("NOTE-001", { elements: "x" })).rejects.toThrow("手描きの形式");
+    await store.create({ kind: "idea", title: "i" });
+    await expect(store.saveDrawing("IDEA-001", scene([]))).rejects.toThrow("ノートではありません");
+    await expect(store.saveDrawing("NOTE-009", scene([]))).rejects.toThrow("見つかりません");
+  });
+
+  it("削除すると手描きも消え、過去に戻すと手描きも戻る", async () => {
+    const store = await freshStore({ git: true });
+    await store.create({ kind: "note", title: "n" });
+    const first = await store.saveDrawing("NOTE-001", scene(["はじめ"]));
+    await store.saveDrawing("NOTE-001", scene(["あと"]));
+    await store.restore("NOTE-001", first.git.hash!);
+    expect((await store.readNote("NOTE-001")).drawing?.texts).toEqual(["はじめ"]);
+
+    await store.remove("NOTE-001");
+    expect(existsSync(path.join(dir, ".eni/notes/NOTE-001.excalidraw"))).toBe(false);
+    expect(git("status", "--porcelain")).toBe("");
   });
 });
 

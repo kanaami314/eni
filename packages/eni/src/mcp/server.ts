@@ -28,6 +28,7 @@ const kindDoc = KINDS.map(
 
 const INSTRUCTIONS = `エニは開発の企画から保守運用までの成果物を、リポジトリの .eni/ に Markdown で管理するツールです。
 成果物の種類: ${kindDoc}。
+ノート（NOTE）はアイデア出しのメモ帳で、本文に加えて手描きの図（Excalidraw）を持てます。eni_get で図の中の文字も読めます。
 成果物は links でつながります（タスク → 要件、テスト → 要件、要件 → アイデア、設計 → 要件 のように、下流から上流へリンクします）。
 作業を始めるときは eni_overview と eni_next_task で状況と背景をつかみ、実装が終わったら eni_update でタスクを done にしてください。
 大きなタスクは eni_create で小さなタスク（30分〜半日）に分け、元の要件にリンクしてください。
@@ -109,10 +110,11 @@ export function createMcpServer(store: EniStore): McpServer {
 
   tool(
     "eni_get",
-    "成果物を1件、本文とリンク先の概要つきで取得する",
+    "成果物を1件、本文とリンク先の概要つきで取得する。ノートなら手描きの図の中の文字（drawing.texts）も返す",
     { id: idArg },
     async ({ id }) => {
-      const a = await store.get(id);
+      // ノートは手描きの中の文字も一緒に返す
+      const a = id.startsWith("NOTE-") ? await store.readNote(id) : await store.get(id);
       const trace = await store.trace(id, 1);
       return ok({ ...a, linkedTo: trace.upstream, linkedFrom: trace.downstream });
     },

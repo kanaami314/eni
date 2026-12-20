@@ -125,6 +125,28 @@ describe("HTTP API", () => {
   });
 });
 
+describe("ノートの手描き", () => {
+  it("API で手描きを保存・取得でき、AI は eni_get で図の中の文字を読める", async () => {
+    const app = createApp(store);
+    await store.create({ kind: "note", title: "構想" });
+    const empty = await app.request("/api/notes/NOTE-001/drawing");
+    expect(await empty.json()).toEqual({ drawing: null });
+    const put = await app.request("/api/notes/NOTE-001/drawing", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ elements: [{ id: "a", type: "text", text: "中心の考え", x: 0, y: 0 }] }),
+    });
+    expect(put.status).toBe(200);
+    const got = (await (await app.request("/api/notes/NOTE-001/drawing")).json()) as { drawing: { elements: unknown[] } };
+    expect(got.drawing.elements).toHaveLength(1);
+    expect((await app.request("/api/notes/NOTE-001/drawing", { method: "PUT", body: "{}" })).status).toBe(400);
+
+    const client = await connect();
+    const r = JSON.parse(text(await client.callTool({ name: "eni_get", arguments: { id: "NOTE-001" } })));
+    expect(r.drawing.texts).toEqual(["中心の考え"]);
+  });
+});
+
 describe("HTTP API の他サイト対策", () => {
   const body = JSON.stringify({ kind: "idea", title: "攻撃" });
 

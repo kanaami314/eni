@@ -1,6 +1,6 @@
-export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "milestone"] as const;
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "milestone", "note"] as const;
 export type Kind = (typeof KINDS)[number];
-/** 開発の6工程（上のナビに並べるもの）。マイルストーンはスケジュール画面で扱う */
+/** 開発の6工程（上のナビに並べるもの）。マイルストーンはスケジュール画面、ノートはノート画面で扱う */
 export const STAGES = ["idea", "requirement", "design", "task", "test", "improvement"] as const satisfies readonly Kind[];
 export type Stage = (typeof STAGES)[number];
 export type Priority = "must" | "should" | "could";
@@ -108,6 +108,14 @@ export interface HistoryEntry {
   files: string[];
 }
 
+/** ノートの手描き（Excalidraw の .excalidraw 形式） */
+export interface Drawing {
+  type: "excalidraw";
+  elements: readonly unknown[];
+  appState: Record<string, unknown>;
+  files: Record<string, unknown>;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -169,6 +177,9 @@ export const api = {
   testsFromRequirement: (id: string) => request<Write<Artifact[]>>(`/requirements/${id}/tests`, json("POST")),
   issueFromImprovement: (id: string) =>
     request<Write<Artifact> & { url?: string }>(`/improvements/${id}/issue`, json("POST", {})),
+  getDrawing: (id: string) => request<{ drawing: Drawing | null }>(`/notes/${id}/drawing`),
+  saveDrawing: (id: string, drawing: Pick<Drawing, "elements" | "appState" | "files">) =>
+    request<Write<{ id: string; updated: string }>>(`/notes/${id}/drawing`, json("PUT", drawing)),
   history: () => request<HistoryEntry[]>("/history?limit=80"),
   restore: (id: string, commit: string) => request<Write<Artifact>>(`/artifacts/${id}/restore`, json("POST", { commit })),
 };
@@ -176,7 +187,16 @@ export const api = {
 export function kindOf(id: string): Kind | undefined {
   const prefix = id.split("-")[0];
   return (
-    { IDEA: "idea", REQ: "requirement", ARCH: "design", TASK: "task", TEST: "test", IMP: "improvement", MS: "milestone" } as const
+    {
+      IDEA: "idea",
+      REQ: "requirement",
+      ARCH: "design",
+      TASK: "task",
+      TEST: "test",
+      IMP: "improvement",
+      MS: "milestone",
+      NOTE: "note",
+    } as const
   )[
     prefix as "IDEA"
   ];
