@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -12,7 +13,8 @@ import {
   summarize,
 } from "../core/index.js";
 
-export const VERSION = "0.1.0";
+// src/mcp と dist/mcp のどちらから読んでも packages/eni/package.json を指す
+export const VERSION: string = createRequire(import.meta.url)("../../package.json").version;
 
 const kindDoc = KINDS.map(
   (k) => `${k}（${KIND_INFO[k].label}, ${KIND_INFO[k].prefix}-001, 状態: ${KIND_INFO[k].statuses.join("/")}）`,

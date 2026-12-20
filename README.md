@@ -24,39 +24,29 @@
 
 ## はじめかた
 
-Node.js 20 以上が必要です。
+Node.js 20 以上が必要です。管理したいリポジトリで次を実行します。
 
 ```bash
-git clone https://github.com/kanaami314/eni.git
-cd eni
-npm install
-npm run build
+cd ~/work/my-app      # 管理したいリポジトリ
+npx eni-cli init      # .eni/ を作る
+npx eni-cli serve     # → http://127.0.0.1:4000 を開く
 ```
 
-### 自分のプロジェクトで使う
-
-```bash
-cd ~/work/my-app                          # 管理したいリポジトリ
-node ~/eni/packages/eni/dist/cli/index.js init
-node ~/eni/packages/eni/dist/cli/index.js serve
-# → http://127.0.0.1:4000 を開く
-```
-
-`--root` でフォルダを指定することもできます（例: `eni serve --root ~/work/my-app`）。
-エイリアスを作っておくと楽です: `alias eni="node ~/eni/packages/eni/dist/cli/index.js"`
+`--root` でフォルダを指定することもできます（例: `npx eni-cli serve --root ~/work/my-app`）。
+`npm install -g eni-cli` でインストールすると、`eni` コマンドとして使えます（`eni` という npm パッケージ名は別に存在するため、パッケージ名は `eni-cli` です）。
 
 ### AI から使う（MCP）
 
 Claude Code の場合、管理したいリポジトリで次を実行します。
 
 ```bash
-claude mcp add eni -- node ~/eni/packages/eni/dist/cli/index.js mcp --root .
+claude mcp add eni -- npx -y eni-cli mcp --root .
 ```
 
 そのあと Claude Code に「エニの次のタスクをやって」と頼むと、`eni_next_task` でタスクと背景（要件・設計）を読み、実装し、終わったらタスクを Done にします。
-Claude Desktop など他の MCP クライアントでも、コマンド `node <eniのパス>/packages/eni/dist/cli/index.js mcp --root <対象のパス>` を登録すれば使えます。
+Claude Desktop など他の MCP クライアントでも、コマンド `npx -y eni-cli mcp --root <対象のパス>` を登録すれば使えます。
 
-このリポジトリ自身にも `.mcp.json` が入っているので、ここで Claude Code を開くとエニの開発をエニで管理できます。
+このリポジトリ自身にも `.mcp.json` が入っているので、ここで Claude Code を開くとエニの開発をエニで管理できます（先に `npm install && npm run build` が必要です）。
 
 #### MCP ツール
 
@@ -136,6 +126,16 @@ packages/
   eni/   コア（.eni/ の読み書き・リンク・Git）、MCP サーバー、HTTP API、CLI
   web/   Web UI（React + Vite + Mermaid）
 ```
+
+### npm への公開
+
+```bash
+npm run build
+npm run smoke -w packages/eni    # tarball を空のフォルダに入れて eni コマンドを試す
+npm publish -w packages/eni      # prepack で Web UI（packages/web/dist）と LICENSE を同梱する
+```
+
+バージョンは `packages/eni/package.json` の `version` が CLI と MCP サーバーにそのまま使われます。
 
 開発の進め方とバックログは、このリポジトリの `.eni/` で管理しています（`npm run serve` で見られます）。
 
