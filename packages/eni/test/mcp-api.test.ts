@@ -4,7 +4,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EniStore } from "../src/core/index.js";
+import { EniStore, allowedHostsFor } from "../src/core/index.js";
 import { createMcpServer } from "../src/mcp/server.js";
 import { createApp } from "../src/server/app.js";
 
@@ -122,5 +122,62 @@ describe("HTTP API", () => {
     const trace = await (await app.request("/api/artifacts/REQ-001/trace")).json();
     expect(trace.upstream[0].id).toBe("IDEA-001");
     expect(trace.downstream).toHaveLength(2);
+  });
+});
+
+describe("HTTP API の他サイト対策", () => {
+  const body = JSON.stringify({ kind: "idea", title: "攻撃" });
+
+  it("別サイトの Origin からの書き込みは 403 で拒否し、成果物を作らない", async () => {
+    const app = createApp(store);
+    const res = await app.request("/api/artifacts", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", Host: "127.0.0.1:4000", Origin: "https://evil.example" },
+      body,
+    });
+    expect(res.status).toBe(403);
+    expect(await store.list({ kind: "idea" })).toHaveLength(0);
+  });
+
+  it("Origin がなくても Sec-Fetch-Site が cross-site なら拒否する", async () => {
+    const app = createApp(store);
+    const res = await app.request("/api/artifacts/IDEA-001", {
+      method: "DELETE",
+      headers: { Host: "localhost:4000", "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("許可していない Host（DNS リバインディング）は読み取りも拒否する", async () => {
+    const app = createApp(store);
+    const res = await app.request("/api/meta", { headers: { Host: "evil.example:4000" } });
+    expect(res.status).toBe(403);
+  });
+
+  it("同じオリジンの画面や、Origin を付けない CLI・curl からは使える", async () => {
+    const app = createApp(store);
+    const same = await app.request("/api/artifacts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Host: "localhost:5173",
+        Origin: "http://localhost:5173",
+        "Sec-Fetch-Site": "same-origin",
+      },
+      body: JSON.stringify({ kind: "idea", title: "画面から" }),
+    });
+    expect(same.status).toBe(201);
+    const cli = await app.request("/api/artifacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Host: "[::1]:4000" },
+      body: JSON.stringify({ kind: "idea", title: "curl から" }),
+    });
+    expect(cli.status).toBe(201);
+  });
+
+  it("allowedHosts で追加したホスト名は受け付ける", async () => {
+    const app = createApp(store, { allowedHosts: allowedHostsFor("0.0.0.0", ["eni.local"]) });
+    expect((await app.request("/api/meta", { headers: { Host: "eni.local:4000" } })).status).toBe(200);
+    expect((await app.request("/api/meta", { headers: { Host: "0.0.0.0:4000" } })).status).toBe(403);
   });
 });

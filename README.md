@@ -35,6 +35,8 @@ npx eni-cli serve     # → http://127.0.0.1:4000 を開く
 `--root` でフォルダを指定することもできます（例: `npx eni-cli serve --root ~/work/my-app`）。
 `npm install -g eni-cli` でインストールすると、`eni` コマンドとして使えます（`eni` という npm パッケージ名は別に存在するため、パッケージ名は `eni-cli` です）。
 
+`eni serve` は既定で `127.0.0.1` だけで待ち受け、`localhost` / `127.0.0.1` / `::1` 以外の Host と、別サイトからの書き込みを 403 で拒否します。別の端末から開くときは `--host 0.0.0.0` に加えて、そのときのホスト名を `ENI_ALLOWED_HOSTS=my-pc.local` のように（カンマ区切りで）指定してください。
+
 ### AI から使う（MCP）
 
 Claude Code の場合、管理したいリポジトリで次を実行します。
