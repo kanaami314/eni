@@ -2,11 +2,11 @@
 id: TEST-017
 kind: test
 title: スケジュール画面で月ごとのカレンダーとタイムラインを切り替えて見られる
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:32:23.078Z
-updated: 2026-12-20T04:32:23.078Z
+updated: 2026-12-20T04:32:24.238Z
 ---
 
 ## 確認手順
