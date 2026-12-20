@@ -20,6 +20,7 @@
 | タスク | カンバン（Todo／Doing／Done）。要件で絞り込み、優先度（Must／Should／Could）で次のタスクを決める |
 | テスト | 要件の「受け入れ条件」からテスト項目を洗い出し、OK／NG を記録する |
 | 改善 | 使いながら気づいたことを溜め、GitHub issue にする |
+| スケジュール | タスクに開始日と期限、節目にマイルストーン（MS-001）を付け、カレンダーとタイムラインで見る。期限切れ・期限間近は画面とブラウザ通知で知らせる |
 | ノート | メモ帳のように書き、Excalidraw で絵や概念図を描いてアイデアを膨らませる。アイデアとつなげられ、AI も図の中の文字まで読める |
 | 全工程 | リンクをたどって根拠と影響範囲を見る。Git の履歴から、成果物ごとに過去の内容へ戻す |
 
@@ -73,6 +74,7 @@ Claude Desktop など他の MCP クライアントでも、コマンド `npx -y 
 | `eni_create` / `eni_create_many` / `eni_update` / `eni_delete` | 作成・まとめて作成・更新・削除 |
 | `eni_next_task` | 次のタスクと、その背景（要件・設計・アイデアの本文）と関連テスト |
 | `eni_trace` | 根拠（upstream）と影響範囲（downstream） |
+| `eni_schedule` | 期限切れ・期限間近、期間内の予定、マイルストーンと進み具合、日付のないタスク |
 | `eni_requirement_from_idea` | アイデアから要件のたたき台を作る |
 | `eni_tests_from_requirement` | 受け入れ条件からテスト項目を作る |
 | `eni_issue_from_improvement` | 改善メモから GitHub issue を作る（`dryRun` で下書き確認） |

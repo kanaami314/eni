@@ -1,7 +1,8 @@
-export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "note"] as const;
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "milestone", "note"] as const;
 export type Kind = (typeof KINDS)[number];
-/** 開発の工程（ノートを除く）。画面の「糸」に並べる */
-export const STAGES = KINDS.filter((k) => k !== "note");
+/** 開発の6工程（上のナビに並べるもの）。マイルストーンはスケジュール画面、ノートはノート画面で扱う */
+export const STAGES = ["idea", "requirement", "design", "task", "test", "improvement"] as const satisfies readonly Kind[];
+export type Stage = (typeof STAGES)[number];
 export type Priority = "must" | "should" | "could";
 
 export interface KindInfo {
@@ -10,6 +11,7 @@ export interface KindInfo {
   label: string;
   statuses: string[];
   statusLabels: Record<string, string>;
+  closed: string[];
 }
 
 export interface Summary {
@@ -21,6 +23,8 @@ export interface Summary {
   tags: string[];
   links: string[];
   issue?: string;
+  start?: string;
+  due?: string;
   created: string;
   updated: string;
 }
@@ -70,6 +74,30 @@ export interface Overview {
   counts: Record<Kind, Record<string, number>>;
   recent: Summary[];
   nextTask: { id: string; title: string; status: string } | null;
+  deadlines: Deadlines;
+}
+
+export interface ScheduleItem extends Summary {
+  closed: boolean;
+  overdue: boolean;
+  daysLeft?: number;
+  milestone?: string;
+}
+
+export interface MilestoneProgress extends ScheduleItem {
+  tasks: { total: number; done: number };
+}
+
+export interface Deadlines {
+  today: string;
+  overdue: ScheduleItem[];
+  soon: ScheduleItem[];
+}
+
+export interface Schedule extends Deadlines {
+  items: ScheduleItem[];
+  milestones: MilestoneProgress[];
+  unscheduled: Summary[];
 }
 
 export interface HistoryEntry {
@@ -133,11 +161,17 @@ export const api = {
     priority?: Priority;
     links?: string[];
     tags?: string[];
+    start?: string;
+    due?: string;
   }) => request<Write<Artifact>>("/artifacts", json("POST", input)),
   update: (id: string, patch: Record<string, unknown>) =>
     request<Write<Artifact>>(`/artifacts/${id}`, json("PATCH", patch)),
   remove: (id: string) => request<Write<{ id: string; unlinked: string[] }>>(`/artifacts/${id}`, json("DELETE")),
   trace: (id: string) => request<Trace>(`/artifacts/${id}/trace`),
+  schedule: (range: { from?: string; to?: string } = {}) => {
+    const qs = new URLSearchParams(Object.entries(range).filter(([, v]) => v) as [string, string][]);
+    return request<Schedule>(`/schedule?${qs}`);
+  },
   nextTask: () => request<NextTask | null>("/next-task"),
   requirementFromIdea: (id: string) => request<Write<Artifact>>(`/ideas/${id}/requirement`, json("POST")),
   testsFromRequirement: (id: string) => request<Write<Artifact[]>>(`/requirements/${id}/tests`, json("POST")),
@@ -152,7 +186,18 @@ export const api = {
 
 export function kindOf(id: string): Kind | undefined {
   const prefix = id.split("-")[0];
-  return ({ IDEA: "idea", REQ: "requirement", ARCH: "design", TASK: "task", TEST: "test", IMP: "improvement", NOTE: "note" } as const)[
+  return (
+    {
+      IDEA: "idea",
+      REQ: "requirement",
+      ARCH: "design",
+      TASK: "task",
+      TEST: "test",
+      IMP: "improvement",
+      MS: "milestone",
+      NOTE: "note",
+    } as const
+  )[
     prefix as "IDEA"
   ];
 }

@@ -1,12 +1,12 @@
 ---
 id: TEST-019
 kind: test
-title: メモを書いているあいだに AI が書き換えたら、上書きせずに知らせる
+title: MCP の eni_schedule と eni_create / eni_update の start / due で、AI がスケジュールを読み書きできる
 status: pass
 links:
   - REQ-006
-created: 2026-12-20T04:36:17.302Z
-updated: 2026-12-20T04:36:18.215Z
+created: 2026-12-20T04:32:23.524Z
+updated: 2026-12-20T04:32:24.720Z
 ---
 
 ## 確認手順
@@ -15,4 +15,4 @@ updated: 2026-12-20T04:36:18.215Z
 
 ## 期待結果
 
-メモを書いているあいだに AI が書き換えたら、上書きせずに知らせる
+MCP の eni_schedule と eni_create / eni_update の start / due で、AI がスケジュールを読み書きできる

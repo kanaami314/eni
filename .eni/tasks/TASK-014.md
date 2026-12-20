@@ -1,13 +1,12 @@
 ---
 id: TASK-014
 kind: task
-title: ノート（メモ＋Excalidraw の手描き）を追加する
+title: 開始日・期限・マイルストーンとスケジュール画面、期限の通知を作る
 status: done
-priority: should
 links:
   - REQ-006
-created: 2026-12-20T04:36:16.323Z
-updated: 2026-12-20T04:36:16.323Z
+created: 2026-12-20T04:32:22.364Z
+updated: 2026-12-20T04:32:22.364Z
 ---
 
-保存形式は NOTE-xxx.md（本文）と NOTE-xxx.excalidraw（手描き、Excalidraw 形式）。Excalidraw は MIT で、ノート画面を開いたときだけ読み込む。字体は同梱してオフラインでも描けるようにした。
+core の schedule()、MCP の eni_schedule、API の GET /api/schedule、画面のスケジュール（カレンダー／タイムライン）、期限のお知らせとブラウザ通知。テストは packages/eni/test/schedule.test.ts。

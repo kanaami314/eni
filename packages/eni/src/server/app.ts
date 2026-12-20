@@ -121,6 +121,10 @@ export function createApp(store: EniStore, options: AppOptions = {}): Hono {
 
   api.get("/artifacts/:id/trace", async (c) => c.json(await store.trace(c.req.param("id"))));
 
+  api.get("/schedule", async (c) =>
+    c.json(await store.schedule({ from: c.req.query("from") || undefined, to: c.req.query("to") || undefined })),
+  );
+
   api.get("/next-task", async (c) => c.json(await store.nextTask()));
 
   api.post("/ideas/:id/requirement", async (c) => c.json(await store.requirementFromIdea(c.req.param("id")), 201));

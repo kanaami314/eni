@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, KINDS, STAGES, type GitInfo, type Kind, type Meta, type Overview } from "./api";
+import { api, STAGES, type GitInfo, type Kind, type Meta, type Overview, type Stage } from "./api";
 import { AppContext, type AppState } from "./context";
 import { Drawer } from "./Drawer";
+import { useDeadlineNotifications } from "./deadlineNotice";
 import { NotesView } from "./notes";
+import { ScheduleView } from "./schedule";
 import { Dashboard, DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
 
-type View = "home" | Kind | "history";
-const VIEWS: View[] = ["home", ...KINDS, "history"];
+type View = "home" | Stage | "schedule" | "note" | "history";
+const VIEWS: View[] = ["home", ...STAGES, "schedule", "note", "history"];
 
 function viewFromHash(): View {
   const v = location.hash.replace(/^#\/?/, "").split("?")[0] as View;
@@ -50,6 +52,8 @@ export function App() {
   useEffect(() => {
     if (meta?.initialized) api.overview().then(setOverview).catch(() => {});
   }, [tick, meta?.initialized]);
+
+  useDeadlineNotifications(overview?.deadlines, meta?.name ?? "");
 
   const notify = useCallback((message: string, kind: "ok" | "error" = "ok") => {
     const id = Date.now() + Math.random();
@@ -107,6 +111,10 @@ export function App() {
             <a href="#/home" aria-current={view === "home" ? "page" : undefined}>
               全体
             </a>
+            <a href="#/schedule" aria-current={view === "schedule" ? "page" : undefined}>
+              スケジュール
+              <DeadlineBadge overview={overview} />
+            </a>
             <a href="#/note" aria-current={view === "note" ? "page" : undefined}>
               ノート
             </a>
@@ -127,6 +135,7 @@ export function App() {
           {view === "test" && <TestsView />}
           {view === "improvement" && <ImprovementsView />}
           {view === "note" && <NotesView />}
+          {view === "schedule" && <ScheduleView />}
           {view === "history" && <HistoryView />}
         </main>
 
@@ -141,6 +150,22 @@ export function App() {
         </div>
       </div>
     </AppContext.Provider>
+  );
+}
+
+/** 期限切れ・期限間近の件数 */
+function DeadlineBadge({ overview }: { overview?: Overview }) {
+  const d = overview?.deadlines;
+  if (!d) return null;
+  const n = d.overdue.length + d.soon.length;
+  if (!n) return null;
+  return (
+    <span
+      className={`badge${d.overdue.length ? " badge-late" : ""}`}
+      title={`期限切れ ${d.overdue.length} 件・期限間近 ${d.soon.length} 件`}
+    >
+      {n}
+    </span>
   );
 }
 

@@ -48,7 +48,8 @@ const statusLabel = (a: { kind: Artifact["kind"]; status: string }) =>
 
 function line(a: ArtifactSummary | Artifact): string {
   const pr = a.priority ? `・${a.priority}` : "";
-  return `${a.id} ${a.title}（${KIND_INFO[a.kind].label}・${statusLabel(a)}${pr}）`;
+  const due = a.due ? `・期限 ${a.due}` : "";
+  return `${a.id} ${a.title}（${KIND_INFO[a.kind].label}・${statusLabel(a)}${pr}${due}）`;
 }
 
 function section(a: Artifact): string {

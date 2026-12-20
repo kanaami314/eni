@@ -4,6 +4,7 @@ import { useApp, useData } from "./context";
 import { formatDate } from "./Drawer";
 import { Markdown } from "./Markdown";
 import { openNote } from "./notes";
+import { DeadlineNotice, DueChip } from "./schedule";
 import { ArtifactRow, Empty, IdTag, PriorityMark, QuickAdd, StatusSelect, useUpdater, ViewHead } from "./ui";
 
 // ---------- 全体 ----------
@@ -14,6 +15,7 @@ export function Dashboard({ overview }: { overview?: Overview }) {
   const n = next.data;
   return (
     <div className="view dashboard">
+      <DeadlineNotice deadlines={overview?.deadlines} compact />
       <section className="next-task" aria-labelledby="next-h">
         <h1 id="next-h">次にやること</h1>
         {n ? (
@@ -356,6 +358,7 @@ export function TasksView() {
                       <span className="card-top">
                         <IdTag id={t.id} />
                         <PriorityMark priority={t.priority} />
+                        <DueChip a={t} />
                       </span>
                       <span className="card-title">{t.title}</span>
                       {t.links.length > 0 && <span className="quiet card-links">→ {t.links.join(", ")}</span>}
