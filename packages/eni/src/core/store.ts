@@ -262,6 +262,12 @@ export class EniStore {
     await this.ensureInitialized();
     const data = updateInputSchema.parse(patch);
     const current = await this.get(id);
+    if (data.baseUpdated !== undefined && data.baseUpdated !== current.updated) {
+      throw new EniError(
+        `${id} は編集を始めたあとに更新されています（${current.updated}）。最新の内容を読み込んでから保存し直してください`,
+        "conflict",
+      );
+    }
     const next: Artifact = { ...current };
     if (data.title !== undefined) next.title = data.title;
     if (data.body !== undefined) next.body = data.body;
@@ -284,7 +290,7 @@ export class EniStore {
     if (JSON.stringify({ ...next, updated: "" }) === JSON.stringify({ ...current, updated: "" })) {
       return { value: current, git: { committed: false } };
     }
-    next.updated = this.now().toISOString();
+    next.updated = laterThan(this.now(), current.updated);
     const file = this.fileFor(id);
     await fs.writeFile(file, serialize(next));
     const what = data.status !== undefined && data.status !== current.status ? ` → ${next.status}` : "";
@@ -310,7 +316,7 @@ export class EniStore {
     for (const a of await this.readAll()) {
       if (!a.links.includes(id)) continue;
       a.links = a.links.filter((l) => l !== id);
-      a.updated = this.now().toISOString();
+      a.updated = laterThan(this.now(), a.updated);
       const f = this.fileFor(a.id);
       await fs.writeFile(f, serialize(a));
       touched.push(f);
@@ -376,7 +382,7 @@ export class EniStore {
     const current = await fs.readFile(file, "utf8").catch(() => null);
     if (current === text) return { value: { id, updated: note.updated }, git: { committed: false } };
     await fs.writeFile(file, text);
-    note.updated = this.now().toISOString();
+    note.updated = laterThan(this.now(), note.updated);
     const noteFile = this.fileFor(id);
     await fs.writeFile(noteFile, serialize(note));
     const git = await this.record([file, noteFile], `eni: draw ${id} ${note.title}`);
@@ -549,7 +555,8 @@ export class EniStore {
     const text = await this.git.show(commit, this.rel(file));
     if (text === null) throw new EniError(`${commit} の時点に ${id} はありません`, "not_found");
     const restored = parse(text, id);
-    restored.updated = this.now().toISOString();
+    const current = await this.get(id).catch(() => undefined);
+    restored.updated = laterThan(this.now(), current?.updated ?? restored.updated);
     await fs.writeFile(file, serialize(restored));
     const touched = [file];
     if (restored.kind === "note") {
@@ -673,3 +680,12 @@ const ENI_README = `# .eni/
 
 手で編集しても構いません。\`links\` に書いた ID でつながりをたどれます。
 `;
+
+/**
+ * 保存時刻を返す。同じミリ秒に続けて保存しても前の updated と同じにならないようにする
+ * （updated を楽観ロックの版として使うため）
+ */
+function laterThan(now: Date, previous: string): string {
+  const prev = Date.parse(previous);
+  return new Date(Number.isNaN(prev) ? now.getTime() : Math.max(now.getTime(), prev + 1)).toISOString();
+}

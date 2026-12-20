@@ -389,6 +389,16 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 .body-editor .tabs button { border: 0; background: none; color: var(--muted); padding: 2px 8px; border-bottom: 2px solid transparent; border-radius: 0; }
 .body-editor .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .drawer-actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.conflict {
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  padding: var(--s3);
+  margin-bottom: var(--s3);
+  font-size: 14px;
+}
+.conflict p { margin: 0 0 var(--s2); }
+.conflict-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.conflict-actions button.danger { margin-left: 0; }
 .stamp { font-size: 12.5px; margin: 0; }
 
 .trace { border-top: 1px solid var(--rule-soft); padding-top: var(--s4); }
@@ -489,3 +499,4 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
   .note-canvas { min-height: 70vh; }
 }
 .main-wide > .view { width: 100%; max-width: 1072px; margin: 0 auto; }
+.note-memo .conflict { margin: var(--s2) var(--s3) 0; }

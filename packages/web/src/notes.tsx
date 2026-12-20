@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, type Artifact } from "./api";
+import { ApiError, api, type Artifact } from "./api";
 import { useApp, useData } from "./context";
 import { formatDate } from "./Drawer";
 import { Markdown } from "./Markdown";
@@ -105,6 +105,10 @@ function NoteEditor({ id }: { id: string }) {
   const [memoState, setMemoState] = useState<SaveState>("saved");
   const [drawState, setDrawState] = useState<SaveState>("saved");
   const savedBody = useRef("");
+  /** 最後に読み書きしたときの版（updated）。メモの保存はこれをもとに衝突を確かめる */
+  const base = useRef("");
+  /** メモを保存しようとしたら、別の場所（AI など）で書き換えられていた */
+  const [conflict, setConflict] = useState<Artifact | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -115,6 +119,7 @@ function NoteEditor({ id }: { id: string }) {
           return;
         }
         setNote(a);
+        base.current = a.updated;
         setTitle(a.title);
         setBody(a.body);
         savedBody.current = a.body;
@@ -129,8 +134,9 @@ function NoteEditor({ id }: { id: string }) {
   useEffect(() => {
     if (!note || memoState !== "saved") return;
     api.get(id).then((a) => {
-      if (a.updated === note.updated) return;
+      if (a.updated === base.current) return;
       setNote(a);
+      base.current = a.updated;
       setTitle((t) => (t === note.title ? a.title : t));
       if (a.body !== savedBody.current) {
         savedBody.current = a.body;
@@ -140,19 +146,32 @@ function NoteEditor({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app.tick]);
 
+  const conflictRef = useRef(conflict);
+  conflictRef.current = conflict;
+
   const saveMemo = useCallback(
-    async (text: string) => {
-      if (text === savedBody.current) {
+    async (text: string, overwrite = false) => {
+      // 衝突を解決するまでは自動保存しない
+      if (conflictRef.current && !overwrite) return;
+      if (text === savedBody.current && !overwrite) {
         setMemoState("saved");
         return;
       }
       setMemoState("saving");
       try {
-        const r = await api.update(id, { body: text });
+        const r = await api.update(id, { body: text, ...(overwrite ? {} : { baseUpdated: base.current }) });
         savedBody.current = text;
+        base.current = r.value.updated;
         setNote(r.value);
+        setConflict(null);
         setMemoState((s) => (s === "saving" ? "saved" : s));
       } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          const latest = await api.get(id).catch(() => undefined);
+          if (latest) setConflict(latest);
+          setMemoState("dirty");
+          return;
+        }
         setMemoState("error");
         app.notify((e as Error).message, "error");
       }
@@ -167,13 +186,21 @@ function NoteEditor({ id }: { id: string }) {
     timer.current = setTimeout(() => saveMemo(text), MEMO_DELAY);
   }
 
+  /** 絵やタイトルを保存したら、版を進めておく（メモの衝突と取り違えないように） */
+  function advance(a: Pick<Artifact, "updated"> & Partial<Artifact>) {
+    base.current = a.updated;
+    setNote((n) => (n ? { ...n, ...a } : n));
+  }
+
   // 閉じる前に書きかけを保存する
   const bodyRef = useRef(body);
   bodyRef.current = body;
   useEffect(
     () => () => {
       clearTimeout(timer.current);
-      if (bodyRef.current !== savedBody.current) void api.update(id, { body: bodyRef.current }).catch(() => {});
+      if (bodyRef.current !== savedBody.current && !conflictRef.current) {
+        void api.update(id, { body: bodyRef.current, baseUpdated: base.current }).catch(() => {});
+      }
     },
     [id],
   );
@@ -193,7 +220,7 @@ function NoteEditor({ id }: { id: string }) {
     }
     try {
       const r = await api.update(id, { title: t });
-      setNote(r.value);
+      advance(r.value);
       app.saved("名前を変えました", r.git);
     } catch (e) {
       app.notify((e as Error).message, "error");
@@ -207,7 +234,7 @@ function NoteEditor({ id }: { id: string }) {
     if (!ideaTitle?.trim()) return;
     try {
       const r = await api.create({ kind: "idea", title: ideaTitle.trim(), body: `ノート ${id} から生まれたアイデア。` });
-      await api.update(id, { addLinks: [r.value.id] });
+      advance((await api.update(id, { addLinks: [r.value.id] })).value);
       app.saved(`${r.value.id} を作り、このノートとつなぎました`, r.git);
       app.open(r.value.id);
     } catch (e) {
@@ -218,7 +245,7 @@ function NoteEditor({ id }: { id: string }) {
   async function setStatus(status: string) {
     try {
       const r = await api.update(id, { status });
-      setNote(r.value);
+      advance(r.value);
       app.saved(`${id} を「${app.statusLabel("note", status)}」にしました`, r.git);
     } catch (e) {
       app.notify((e as Error).message, "error");
@@ -295,6 +322,30 @@ function NoteEditor({ id }: { id: string }) {
       <div className={`note-body layout-${layout}`}>
         {layout !== "canvas" && (
           <section className="note-memo" aria-label="メモ">
+            {conflict && (
+              <div className="conflict" role="alert">
+                <p>書いているあいだに、別の場所（AI など）でこのメモが書き換えられました（{formatDate(conflict.updated)}）。</p>
+                <div className="conflict-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearTimeout(timer.current);
+                      savedBody.current = conflict.body;
+                      base.current = conflict.updated;
+                      setBody(conflict.body);
+                      setNote(conflict);
+                      setConflict(null);
+                      setMemoState("saved");
+                    }}
+                  >
+                    最新の内容を読み込む（書きかけは破棄）
+                  </button>
+                  <button type="button" className="danger" onClick={() => saveMemo(body, true)}>
+                    書きかけの内容で上書きする
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="tabs" role="tablist">
               <button type="button" role="tab" aria-selected={!preview} onClick={() => setPreview(false)}>
                 書く
@@ -324,7 +375,7 @@ function NoteEditor({ id }: { id: string }) {
         {layout !== "memo" && (
           <section className="note-canvas" aria-label="お絵かき">
             <Suspense fallback={<div className="canvas-loading quiet">お絵かき帳を準備しています…</div>}>
-              <NoteCanvas id={id} onState={setDrawState} />
+              <NoteCanvas id={id} onState={setDrawState} onSaved={(updated) => advance({ updated })} />
             </Suspense>
           </section>
         )}

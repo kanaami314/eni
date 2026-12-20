@@ -25,7 +25,16 @@ interface Scene {
 }
 
 /** ノートのお絵かき帳（Excalidraw）。変更は少し待ってから .eni/notes/NOTE-xxx.excalidraw に保存する */
-export default function NoteCanvas({ id, onState }: { id: string; onState: (s: SaveState) => void }) {
+export default function NoteCanvas({
+  id,
+  onState,
+  onSaved,
+}: {
+  id: string;
+  onState: (s: SaveState) => void;
+  /** 保存してノートの更新日時が進んだとき */
+  onSaved: (updated: string) => void;
+}) {
   const app = useApp();
   const [initial, setInitial] = useState<ExcalidrawInitialDataState | null>();
   const [error, setError] = useState<string>();
@@ -34,6 +43,8 @@ export default function NoteCanvas({ id, onState }: { id: string; onState: (s: S
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const onStateRef = useRef(onState);
   onStateRef.current = onState;
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
   useEffect(() => {
     api.getDrawing(id).then(
@@ -63,12 +74,13 @@ export default function NoteCanvas({ id, onState }: { id: string; onState: (s: S
     }
     onStateRef.current("saving");
     try {
-      await api.saveDrawing(id, {
+      const r = await api.saveDrawing(id, {
         elements: scene.elements,
         appState: { viewBackgroundColor: scene.appState.viewBackgroundColor },
         files: scene.files as Record<string, unknown>,
       });
       savedVersion.current = version;
+      onSavedRef.current(r.value.updated);
       // 保存中にさらに描いていたら、続けて保存する
       if (latest.current && versionOf(latest.current.elements, latest.current.files) !== version) schedule();
       else onStateRef.current("saved");
