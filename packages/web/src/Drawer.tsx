@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, kindOf, type Artifact, type Priority, type Summary } from "./api";
 import { useApp, useData } from "./context";
 import { Markdown } from "./Markdown";
+import { openNote } from "./notes";
 import { IdTag, StatusSelect } from "./ui";
 
 /** 成果物1件を編集する右側のパネル */
@@ -256,6 +257,17 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
                   <button type="button" className="primary" onClick={() => setMode("edit")}>
                     編集
                   </button>
+                  {artifact.kind === "note" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        openNote(id);
+                      }}
+                    >
+                      ノートを開く
+                    </button>
+                  )}
                   {artifact.kind === "idea" && (
                     <button
                       type="button"

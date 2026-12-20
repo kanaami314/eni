@@ -3,6 +3,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { parse, serialize } from "./frontmatter.js";
 import { GitRecorder, type CommitResult, type HistoryEntry } from "./git.js";
+import { type Drawing, drawingText, normalizeDrawing } from "./drawing.js";
 import {
   type Artifact,
   type ArtifactSummary,
@@ -298,6 +299,13 @@ export class EniStore {
     const file = this.fileFor(id);
     await fs.unlink(file);
     const touched = [file];
+    if (target.kind === "note") {
+      const drawing = this.drawingFileFor(id);
+      if (await exists(drawing)) {
+        await fs.unlink(drawing);
+        touched.push(drawing);
+      }
+    }
     const unlinked: string[] = [];
     for (const a of await this.readAll()) {
       if (!a.links.includes(id)) continue;
@@ -331,6 +339,59 @@ export class EniStore {
       idSchema.parse(l);
       if (!(await this.has(l))) throw new EniError(`リンク先 ${l} が見つかりません`, "not_found");
     }
+  }
+
+  // ---------- ノートの手描き ----------
+
+  private drawingFileFor(id: string): string {
+    if (kindFromId(id) !== "note") throw new EniError(`${id} はノートではありません`);
+    return path.join(this.dir, KIND_INFO.note.dir, `${id}.excalidraw`);
+  }
+
+  /** ノートの手描き（Excalidraw 形式）。まだ描いていなければ null */
+  async getDrawing(id: string): Promise<Drawing | null> {
+    idSchema.parse(id);
+    const file = this.drawingFileFor(id);
+    if (!(await this.has(id))) throw new EniError(`${id} が見つかりません`, "not_found");
+    let text: string;
+    try {
+      text = await fs.readFile(file, "utf8");
+    } catch {
+      return null;
+    }
+    try {
+      return normalizeDrawing(JSON.parse(text));
+    } catch {
+      throw new EniError(`${id} の手描きファイルが壊れています（${this.rel(file)}）`);
+    }
+  }
+
+  /** ノートの手描きを保存する。中身が変わらなければ何もしない */
+  async saveDrawing(id: string, input: unknown): Promise<WriteResult<{ id: string; updated: string }>> {
+    await this.ensureInitialized();
+    const note = await this.get(id);
+    const file = this.drawingFileFor(id);
+    const drawing = normalizeDrawing(input);
+    const text = `${JSON.stringify(drawing, null, 2)}\n`;
+    const current = await fs.readFile(file, "utf8").catch(() => null);
+    if (current === text) return { value: { id, updated: note.updated }, git: { committed: false } };
+    await fs.writeFile(file, text);
+    note.updated = this.now().toISOString();
+    const noteFile = this.fileFor(id);
+    await fs.writeFile(noteFile, serialize(note));
+    const git = await this.record([file, noteFile], `eni: draw ${id} ${note.title}`);
+    return { value: { id, updated: note.updated }, git };
+  }
+
+  /** ノートの本文と、手描きの中の文字（AI が読む用） */
+  async readNote(id: string): Promise<Artifact & { drawing: { texts: string[]; elements: number } | null }> {
+    const note = await this.get(id);
+    if (note.kind !== "note") throw new EniError(`${id} はノートではありません`);
+    const drawing = await this.getDrawing(id);
+    return {
+      ...note,
+      drawing: drawing ? { texts: drawingText(drawing), elements: drawing.elements.filter((e) => !e.isDeleted).length } : null,
+    };
   }
 
   // ---------- つながり ----------
@@ -490,7 +551,17 @@ export class EniStore {
     const restored = parse(text, id);
     restored.updated = this.now().toISOString();
     await fs.writeFile(file, serialize(restored));
-    const git = await this.record([file], `eni: restore ${id} to ${commit}`);
+    const touched = [file];
+    if (restored.kind === "note") {
+      // 手描きもその時点に戻す。その時点に絵がなければ今の絵はそのまま残す
+      const drawingFile = this.drawingFileFor(id);
+      const drawing = await this.git.show(commit, this.rel(drawingFile));
+      if (drawing !== null) {
+        await fs.writeFile(drawingFile, drawing);
+        touched.push(drawingFile);
+      }
+    }
+    const git = await this.record(touched, `eni: restore ${id} to ${commit}`);
     return { value: restored, git };
   }
 
@@ -598,6 +669,7 @@ const ENI_README = `# .eni/
 | tasks/ | タスク | TASK-001 |
 | tests/ | テスト項目 | TEST-001 |
 | improvements/ | 改善メモ | IMP-001 |
+| notes/ | ノート（本文 + 手描きの .excalidraw） | NOTE-001 |
 
 手で編集しても構いません。\`links\` に書いた ID でつながりをたどれます。
 `;

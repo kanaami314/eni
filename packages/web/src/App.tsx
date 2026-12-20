@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, KINDS, type GitInfo, type Kind, type Meta, type Overview } from "./api";
+import { api, KINDS, STAGES, type GitInfo, type Kind, type Meta, type Overview } from "./api";
 import { AppContext, type AppState } from "./context";
 import { Drawer } from "./Drawer";
+import { NotesView } from "./notes";
 import { Dashboard, DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
 
 type View = "home" | Kind | "history";
@@ -106,6 +107,9 @@ export function App() {
             <a href="#/home" aria-current={view === "home" ? "page" : undefined}>
               全体
             </a>
+            <a href="#/note" aria-current={view === "note" ? "page" : undefined}>
+              ノート
+            </a>
             <a href="#/history" aria-current={view === "history" ? "page" : undefined}>
               履歴
             </a>
@@ -114,7 +118,7 @@ export function App() {
 
         <ThreadNav meta={meta} overview={overview} active={view} onSelect={go} />
 
-        <main className="main">
+        <main className={view === "note" ? "main main-wide" : "main"}>
           {view === "home" && <Dashboard overview={overview} />}
           {view === "idea" && <IdeasView />}
           {view === "requirement" && <RequirementsView />}
@@ -122,6 +126,7 @@ export function App() {
           {view === "task" && <TasksView />}
           {view === "test" && <TestsView />}
           {view === "improvement" && <ImprovementsView />}
+          {view === "note" && <NotesView />}
           {view === "history" && <HistoryView />}
         </main>
 
@@ -154,7 +159,7 @@ function ThreadNav({
   return (
     <nav className="thread" aria-label="工程">
       <ol>
-        {KINDS.map((k) => {
+        {STAGES.map((k) => {
           const counts = overview?.counts[k] ?? {};
           const total = Object.values(counts).reduce((a, b) => a + b, 0);
           const hint =

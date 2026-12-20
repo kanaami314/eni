@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** 成果物の種類（開発の6工程に対応） */
-export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement"] as const;
+/** 成果物の種類（開発の6工程 + 工程をまたいで考えを広げるノート） */
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "note"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface KindInfo {
@@ -60,12 +60,22 @@ export const KIND_INFO: Record<Kind, KindInfo> = {
     statuses: ["open", "issued", "done", "wontfix"],
     statusLabels: { open: "未対応", issued: "issue化済み", done: "対応済み", wontfix: "対応しない" },
   },
+  note: {
+    prefix: "NOTE",
+    dir: "notes",
+    label: "ノート",
+    statuses: ["active", "archived"],
+    statusLabels: { active: "使用中", archived: "しまった" },
+  },
 };
+
+/** 開発の工程（ノートを除く）。画面の「糸」に並べる順 */
+export const STAGES = KINDS.filter((k) => k !== "note");
 
 export const PRIORITIES = ["must", "should", "could"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
-export const ID_PATTERN = /^(IDEA|REQ|ARCH|TASK|TEST|IMP)-(\d{3,})$/;
+export const ID_PATTERN = /^(IDEA|REQ|ARCH|TASK|TEST|IMP|NOTE)-(\d{3,})$/;
 
 /** 成果物1件。ファイルの front matter と本文に対応する */
 export interface Artifact {

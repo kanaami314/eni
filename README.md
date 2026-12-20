@@ -20,6 +20,7 @@
 | タスク | カンバン（Todo／Doing／Done）。要件で絞り込み、優先度（Must／Should／Could）で次のタスクを決める |
 | テスト | 要件の「受け入れ条件」からテスト項目を洗い出し、OK／NG を記録する |
 | 改善 | 使いながら気づいたことを溜め、GitHub issue にする |
+| ノート | メモ帳のように書き、Excalidraw で絵や概念図を描いてアイデアを膨らませる。アイデアとつなげられ、AI も図の中の文字まで読める |
 | 全工程 | リンクをたどって根拠と影響範囲を見る。Git の履歴から、成果物ごとに過去の内容へ戻す |
 
 ## ターミナルを使わずに始める（Windows）
@@ -115,6 +116,8 @@ eni prompt <名前> [引数...]   AI に渡す作業手順を表示する（next
   tasks/TASK-001.md
   tests/TEST-001.md
   improvements/IMP-001.md
+  notes/NOTE-001.md           # ノートの本文
+  notes/NOTE-001.excalidraw   # ノートの手描き（Excalidraw 形式。excalidraw.com でも開ける）
 ```
 
 ```markdown

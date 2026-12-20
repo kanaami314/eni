@@ -20,6 +20,7 @@
   --task: #963a67;
   --test: #4a7420;
   --improvement: #1d6891;
+  --note: #6b5a45;
 
   --font: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -41,6 +42,7 @@
 .stage-task { --stage: var(--task); }
 .stage-test { --stage: var(--test); }
 .stage-improvement { --stage: var(--improvement); }
+.stage-note { --stage: var(--note); }
 
 * { box-sizing: border-box; }
 
@@ -448,3 +450,42 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- ノート ---------- */
+.main-wide { max-width: none; padding-top: var(--s4); padding-bottom: var(--s4); }
+.check { display: inline-flex; align-items: center; gap: var(--s2); font-size: 14px; color: var(--muted); }
+.note-editor { display: flex; flex-direction: column; gap: var(--s3); height: calc(100vh - 170px); min-height: 520px; }
+.note-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.note-head .back { font-size: 14px; color: var(--muted); }
+.note-title { flex: 1; min-width: 200px; font-size: 22px; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 2px 6px; }
+.note-title:hover, .note-title:focus { border-color: var(--rule); background: var(--surface); }
+.save-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.save-state.save-error { color: var(--danger); font-weight: 700; }
+.save-state.save-saved::before { content: "✓ "; color: var(--ok); }
+.note-toolbar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.note-toolbar .spacer { flex: 1; }
+.note-toolbar .tabs { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.note-toolbar .tabs button { border: 0; border-radius: 0; background: var(--surface); padding: 4px 12px; }
+.note-toolbar .tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.note-links { font-size: 13px; display: inline-flex; gap: var(--s2); align-items: center; }
+.note-body { flex: 1; min-height: 0; display: grid; gap: var(--s3); }
+.note-body.layout-both { grid-template-columns: minmax(260px, 1fr) 2fr; }
+.note-body.layout-memo, .note-body.layout-canvas { grid-template-columns: 1fr; }
+.note-memo, .note-canvas { min-height: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+.note-memo { border-top: 3px solid var(--stage); }
+.note-memo .tabs { display: flex; gap: var(--s1); padding: var(--s2) var(--s3) 0; }
+.note-memo .tabs button { border: 0; background: none; color: var(--muted); padding: 2px 8px; border-bottom: 2px solid transparent; border-radius: 0; }
+.note-memo .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.note-memo textarea { flex: 1; border: 0; resize: none; padding: var(--s3) var(--s4); font: inherit; font-size: 15px; line-height: 1.8; background: transparent; outline: none;
+  background-image: linear-gradient(to bottom, transparent calc(1.8em * 1 - 1px), var(--rule-soft) 1px); background-size: 100% 1.8em; background-attachment: local; background-position: 0 var(--s3); }
+.note-preview { flex: 1; overflow: auto; padding: var(--s3) var(--s4); }
+.note-canvas { position: relative; }
+.canvas-host { position: absolute; inset: 0; }
+.canvas-loading { margin: auto; }
+@media (max-width: 860px) {
+  .note-editor { height: auto; }
+  .note-body.layout-both { grid-template-columns: 1fr; }
+  .note-memo { min-height: 280px; }
+  .note-canvas { min-height: 70vh; }
+}
+.main-wide > .view { width: 100%; max-width: 1072px; margin: 0 auto; }

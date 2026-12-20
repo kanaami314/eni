@@ -1,5 +1,7 @@
-export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement"] as const;
+export const KINDS = ["idea", "requirement", "design", "task", "test", "improvement", "note"] as const;
 export type Kind = (typeof KINDS)[number];
+/** 開発の工程（ノートを除く）。画面の「糸」に並べる */
+export const STAGES = KINDS.filter((k) => k !== "note");
 export type Priority = "must" | "should" | "could";
 
 export interface KindInfo {
@@ -78,6 +80,14 @@ export interface HistoryEntry {
   files: string[];
 }
 
+/** ノートの手描き（Excalidraw の .excalidraw 形式） */
+export interface Drawing {
+  type: "excalidraw";
+  elements: readonly unknown[];
+  appState: Record<string, unknown>;
+  files: Record<string, unknown>;
+}
+
 export class ApiError extends Error {}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -122,13 +132,16 @@ export const api = {
   testsFromRequirement: (id: string) => request<Write<Artifact[]>>(`/requirements/${id}/tests`, json("POST")),
   issueFromImprovement: (id: string) =>
     request<Write<Artifact> & { url?: string }>(`/improvements/${id}/issue`, json("POST", {})),
+  getDrawing: (id: string) => request<{ drawing: Drawing | null }>(`/notes/${id}/drawing`),
+  saveDrawing: (id: string, drawing: Pick<Drawing, "elements" | "appState" | "files">) =>
+    request<Write<{ id: string; updated: string }>>(`/notes/${id}/drawing`, json("PUT", drawing)),
   history: () => request<HistoryEntry[]>("/history?limit=80"),
   restore: (id: string, commit: string) => request<Write<Artifact>>(`/artifacts/${id}/restore`, json("POST", { commit })),
 };
 
 export function kindOf(id: string): Kind | undefined {
   const prefix = id.split("-")[0];
-  return ({ IDEA: "idea", REQ: "requirement", ARCH: "design", TASK: "task", TEST: "test", IMP: "improvement" } as const)[
+  return ({ IDEA: "idea", REQ: "requirement", ARCH: "design", TASK: "task", TEST: "test", IMP: "improvement", NOTE: "note" } as const)[
     prefix as "IDEA"
   ];
 }

@@ -3,6 +3,7 @@ import { api, kindOf, type Overview, type Summary } from "./api";
 import { useApp, useData } from "./context";
 import { formatDate } from "./Drawer";
 import { Markdown } from "./Markdown";
+import { openNote } from "./notes";
 import { ArtifactRow, Empty, IdTag, PriorityMark, QuickAdd, StatusSelect, useUpdater, ViewHead } from "./ui";
 
 // ---------- 全体 ----------
@@ -118,6 +119,21 @@ export function IdeasView() {
                 label={`${a.id} の状態`}
                 onChange={(s) => update(a.id, { status: s }, `${a.id} を「${info.statusLabels[s]}」にしました`)}
               />
+              <button
+                type="button"
+                title="このアイデアにつながるノートを作り、書いたり描いたりして膨らませます"
+                onClick={async () => {
+                  try {
+                    const r = await api.create({ kind: "note", title: a.title, links: [a.id] });
+                    app.saved(`${r.value.id} を作りました`, r.git);
+                    openNote(r.value.id);
+                  } catch (e) {
+                    app.notify((e as Error).message, "error");
+                  }
+                }}
+              >
+                ノートで考える
+              </button>
               {a.status !== "rejected" && (
                 <button
                   type="button"
