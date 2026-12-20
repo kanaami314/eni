@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, kindOf, type Artifact, type Priority, type Summary } from "./api";
 import { useApp, useData } from "./context";
 import { Markdown } from "./Markdown";
+import { DueChip } from "./schedule";
 import { IdTag, StatusSelect } from "./ui";
 
 /** 成果物1件を編集する右側のパネル */
@@ -69,6 +70,8 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
         priority: draft.priority ?? null,
         tags: draft.tags,
         links: draft.links,
+        start: draft.start || null,
+        due: draft.due || null,
       });
       setArtifact(r.value);
       setDraft(r.value);
@@ -191,6 +194,34 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
                 />
               </label>
             </div>
+
+            {(artifact.kind === "task" || artifact.kind === "milestone" || artifact.start || artifact.due || mode === "edit") && (
+              <div className="fields">
+                {artifact.kind !== "milestone" && (
+                  <label>
+                    開始日
+                    <input
+                      type="date"
+                      value={draft.start ?? ""}
+                      disabled={mode !== "edit"}
+                      max={draft.due}
+                      onChange={(e) => setDraft({ ...draft, start: e.target.value || undefined })}
+                    />
+                  </label>
+                )}
+                <label>
+                  {artifact.kind === "milestone" ? "予定日" : "期限"}
+                  <input
+                    type="date"
+                    value={draft.due ?? ""}
+                    disabled={mode !== "edit"}
+                    min={draft.start}
+                    onChange={(e) => setDraft({ ...draft, due: e.target.value || undefined })}
+                  />
+                </label>
+                {mode !== "edit" && <DueChip a={artifact} />}
+              </div>
+            )}
 
             <section className="links-edit" aria-label="リンク">
               <h3>リンク先</h3>

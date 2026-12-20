@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { api, kindOf, type Kind, type Priority, type Summary } from "./api";
 import { useApp } from "./context";
+import { DueChip } from "./schedule";
 
 export function IdTag({ id }: { id: string }) {
   return <span className={`id-tag stage-${kindOf(id)}`}>{id}</span>;
@@ -87,6 +88,7 @@ export function ArtifactRow({ a, children }: { a: Summary; children?: ReactNode 
         <IdTag id={a.id} />
         <span className="row-title">{a.title}</span>
         <PriorityMark priority={a.priority} />
+        <DueChip a={a} />
         {a.tags.map((t) => (
           <span key={t} className="tag">
             {t}
