@@ -159,3 +159,6 @@ vite.config.ts.timestamp-*
 # npm パッケージに同梱する Web UI と LICENSE（prepack で作る）
 packages/eni/web/
 packages/eni/LICENSE
+
+# eni.exe（scripts/build-exe.mjs で作る）
+packages/eni/build/

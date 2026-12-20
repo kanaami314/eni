@@ -17,7 +17,10 @@ import {
 } from "../core/index.js";
 
 // src/mcp と dist/mcp のどちらから読んでも packages/eni/package.json を指す
-export const VERSION: string = createRequire(import.meta.url)("../../package.json").version;
+/** eni.exe ではビルド時に埋め込む（同梱しない package.json を読まずに済むように） */
+declare const __ENI_VERSION__: string | undefined;
+export const VERSION: string =
+  typeof __ENI_VERSION__ === "string" ? __ENI_VERSION__ : createRequire(import.meta.url)("../../package.json").version;
 
 const kindDoc = KINDS.map(
   (k) => `${k}（${KIND_INFO[k].label}, ${KIND_INFO[k].prefix}-001, 状態: ${KIND_INFO[k].statuses.join("/")}）`,

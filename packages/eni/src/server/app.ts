@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -13,6 +11,8 @@ import {
   allowedHostsFor,
   checkLocalRequest,
   createInputSchema,
+  dirWebSource,
+  type WebSource,
   issueFromImprovement,
   kindSchema,
   updateInputSchema,
@@ -41,6 +41,8 @@ const MIME: Record<string, string> = {
 export interface AppOptions {
   /** ビルド済み Web UI のフォルダ。なければ API だけを提供する */
   webDir?: string;
+  /** Web UI の読み出し元（eni.exe に同梱したファイルなど）。webDir より優先する */
+  web?: WebSource;
   /** 受け付けるホスト名。既定はループバック（localhost, 127.0.0.1, ::1）のみ */
   allowedHosts?: string[];
 }
@@ -140,16 +142,19 @@ export function createApp(store: EniStore, options: AppOptions = {}): Hono {
   app.route("/api", api);
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
-  const webDir = options.webDir;
-  if (webDir && existsSync(path.join(webDir, "index.html"))) {
-    const root = path.resolve(webDir);
+  const web = options.web ?? (options.webDir ? dirWebSource(options.webDir) : undefined);
+  if (web) {
     app.get("*", async (c) => {
-      const rel = decodeURIComponent(new URL(c.req.url).pathname);
-      let file = path.resolve(root, `.${rel}`);
-      if (!file.startsWith(root + path.sep) || !existsSync(file) || rel === "/") file = path.join(root, "index.html");
-      const ext = path.extname(file);
-      const data = await readFile(file);
-      return c.body(data, 200, {
+      const pathname = new URL(c.req.url).pathname;
+      let data = pathname === "/" ? undefined : await web.read(pathname);
+      let ext = path.posix.extname(pathname);
+      // 見つからないパスは画面側のルーティングに任せる
+      if (!data) {
+        data = await web.read("/index.html");
+        ext = ".html";
+      }
+      if (!data) return c.text("Web UI が見つかりません", 404);
+      return c.body(data as Uint8Array<ArrayBuffer>, 200, {
         "Content-Type": MIME[ext] ?? "application/octet-stream",
         "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=31536000, immutable",
       });

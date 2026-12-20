@@ -4,14 +4,28 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
-import { EniStore, KINDS, KIND_INFO, PROMPTS, allowedHostsFor, buildPrompt, type Kind } from "../core/index.js";
+import {
+  EniStore,
+  KINDS,
+  KIND_INFO,
+  PROMPTS,
+  allowedHostsFor,
+  buildPrompt,
+  dirWebSource,
+  isDirectory,
+  mapWebSource,
+  type Kind,
+  type WebSource,
+} from "../core/index.js";
 import { runMcpStdio, VERSION } from "../mcp/server.js";
 import { createApp } from "../server/app.js";
+import { runStart } from "./start.js";
 
 const HELP = `エニ ${VERSION} — 企画から保守運用まで伴走する開発支援ツール
 
 使い方:
   eni init [--name <プロジェクト名>]   .eni/ を作る
+  eni start [--choose] [--no-open]    フォルダを選んで Web UI を起動し、ブラウザで開く（eni.exe のダブルクリックと同じ）
   eni serve [--port 4000]             Web UI と API を起動する
   eni mcp                             MCP サーバーを stdio で起動する（AI から使う）
   eni add <種類> <タイトル>            成果物を作る（種類: ${KINDS.join(", ")}）
@@ -24,6 +38,21 @@ const HELP = `エニ ${VERSION} — 企画から保守運用まで伴走する�
   --no-commit         Git に自動コミットしない
 `;
 
+interface SeaModule {
+  isSea(): boolean;
+  getAsset(key: string): ArrayBuffer;
+}
+
+/** eni.exe（Node の Single Executable Application）として動いていれば node:sea を返す */
+async function seaModule(): Promise<SeaModule | undefined> {
+  try {
+    const sea = (await import("node:sea")) as unknown as SeaModule;
+    return sea.isSea() ? sea : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function webDir(): string | undefined {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
@@ -34,6 +63,23 @@ function webDir(): string | undefined {
   return candidates.find((d) => existsSync(path.join(d, "index.html")));
 }
 
+/** Web UI の読み出し元。eni.exe では同梱したファイル、それ以外はフォルダから読む */
+function webSource(sea: SeaModule | undefined): WebSource | undefined {
+  if (process.env.ENI_WEB_DIR || !sea) {
+    const dir = webDir();
+    return dir ? dirWebSource(dir) : undefined;
+  }
+  return mapWebSource((name) => {
+    try {
+      return new Uint8Array(sea.getAsset(`web/${name}`));
+    } catch {
+      return undefined;
+    }
+  });
+}
+
+const COMMANDS = ["init", "start", "serve", "mcp", "add", "list", "next", "prompt"];
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -41,15 +87,36 @@ async function main(): Promise<void> {
       root: { type: "string" },
       port: { type: "string" },
       host: { type: "string" },
+      choose: { type: "boolean" },
+      "no-open": { type: "boolean" },
       name: { type: "string" },
       "no-commit": { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
   });
-  const [command, ...rest] = positionals;
+  const sea = await seaModule();
+  // eni.exe をダブルクリックしたとき（引数なし）や、フォルダをドラッグしたときは start として動く
+  let [command, ...rest] = positionals;
+  let dropped: string | undefined;
+  if (sea && command && !COMMANDS.includes(command) && isDirectory(command)) {
+    dropped = command;
+    command = "start";
+  }
+  if (sea && !command && !values.help && !values.version) command = "start";
   if (values.version) return void console.log(VERSION);
   if (values.help || !command) return void console.log(HELP);
+
+  if (command === "start") {
+    return runStart({
+      explicit: dropped ?? values.root,
+      choose: values.choose,
+      port: values.port ? Number(values.port) : undefined,
+      noOpen: values["no-open"],
+      noCommit: values["no-commit"],
+      web: webSource(sea),
+    });
+  }
 
   const root = path.resolve(values.root ?? process.env.ENI_ROOT ?? process.cwd());
   const store = await EniStore.open(root, values["no-commit"] ? { autoCommit: false } : {});
@@ -65,16 +132,16 @@ async function main(): Promise<void> {
     case "serve": {
       const port = Number(values.port ?? process.env.PORT ?? 4000);
       const hostname = values.host ?? "127.0.0.1";
-      const dir = webDir();
+      const web = webSource(sea);
       const extra = (process.env.ENI_ALLOWED_HOSTS ?? "").split(",");
-      const app = createApp(store, { webDir: dir, allowedHosts: allowedHostsFor(hostname, extra) });
+      const app = createApp(store, { web, allowedHosts: allowedHostsFor(hostname, extra) });
       serve({ fetch: app.fetch, port, hostname }, (info) => {
         console.log(`エニを起動しました: http://${hostname === "0.0.0.0" ? "localhost" : hostname}:${info.port}`);
         console.log(`対象: ${root}`);
         if (hostname === "0.0.0.0" || hostname === "::") {
           console.log("他の端末から開く場合は、そのときのホスト名を ENI_ALLOWED_HOSTS（カンマ区切り）に指定してください");
         }
-        if (!dir) console.log("Web UI が見つかりません。`npm run build` を実行してください（API のみ提供中）");
+        if (!web) console.log("Web UI が見つかりません。`npm run build` を実行してください（API のみ提供中）");
       });
       return;
     }
@@ -136,7 +203,14 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   console.error(`エラー: ${(e as Error).message}`);
+  // eni.exe をダブルクリックしたときは、メッセージを読めるようウィンドウをすぐには閉じない
+  if ((await seaModule()) && process.stdin.isTTY) {
+    console.error("\nEnter キーを押すと閉じます");
+    process.stdin.resume();
+    process.stdin.once("data", () => process.exit(1));
+    return;
+  }
   process.exit(1);
 });

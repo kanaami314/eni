@@ -22,6 +22,19 @@
 | 改善 | 使いながら気づいたことを溜め、GitHub issue にする |
 | 全工程 | リンクをたどって根拠と影響範囲を見る。Git の履歴から、成果物ごとに過去の内容へ戻す |
 
+## ターミナルを使わずに始める（Windows）
+
+Node.js などのインストールは不要です。
+
+1. [eni-windows-x64.zip](https://github.com/kanaami314/eni/releases/download/latest-windows/eni-windows-x64.zip) をダウンロードして展開します
+2. 中の `eni.exe` をダブルクリックします（初回に「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」）
+3. 初回だけ、管理するフォルダを選ぶ画面が出ます。`.eni/` がなければ作ります
+4. いつものブラウザでエニの画面が開きます。黒いウィンドウを閉じると止まります
+
+別のフォルダを開くときは、そのフォルダを `eni.exe` にドラッグするか、同梱の「フォルダを選び直す.cmd」をダブルクリックします。zip は main に変更が入るたびに自動で作り直されます（[Releases](https://github.com/kanaami314/eni/releases/tag/latest-windows)）。
+
+自分で作るときは、`npm run build` のあと `npm run build:exe -w packages/eni` で `packages/eni/build/exe/` に実行ファイルができます（動かした Node と同じ OS 用）。
+
 ## はじめかた
 
 Node.js 20 以上が必要です。管理したいリポジトリで次を実行します。
