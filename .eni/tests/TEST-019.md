@@ -2,11 +2,11 @@
 id: TEST-019
 kind: test
 title: メモを書いているあいだに AI が書き換えたら、上書きせずに知らせる
-status: todo
+status: pass
 links:
   - REQ-006
 created: 2026-12-20T04:36:17.302Z
-updated: 2026-12-20T04:36:17.302Z
+updated: 2026-12-20T04:36:18.215Z
 ---
 
 ## 確認手順
