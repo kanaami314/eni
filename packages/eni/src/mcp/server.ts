@@ -89,7 +89,7 @@ export function createMcpServer(store: EniStore): McpServer {
 
   tool(
     "eni_overview",
-    "プロジェクトの全体像: 種類ごと・状態ごとの件数、最近更新された成果物、次に取り組むタスク。作業の最初に呼ぶ",
+    "プロジェクトの全体像: 種類ごと・状態ごとの件数、最近更新された成果物、次に取り組むタスク、期限の近いもの、作業中のタスク、確かめていないテスト、マイルストーンの進み具合。作業の最初に呼ぶ",
     {},
     async () => ok(await store.overview()),
     true,

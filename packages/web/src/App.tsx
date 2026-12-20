@@ -3,9 +3,10 @@ import { api, STAGES, type GitInfo, type Kind, type Meta, type Overview, type St
 import { AppContext, type AppState } from "./context";
 import { Drawer } from "./Drawer";
 import { useDeadlineNotifications } from "./deadlineNotice";
+import { HomeView } from "./home";
 import { NotesView } from "./notes";
 import { ScheduleView } from "./schedule";
-import { Dashboard, DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
+import { DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
 
 type View = "home" | Stage | "schedule" | "note" | "history";
 const VIEWS: View[] = ["home", ...STAGES, "schedule", "note", "history"];
@@ -109,7 +110,7 @@ export function App() {
           </span>
           <nav className="top-links" aria-label="そのほか">
             <a href="#/home" aria-current={view === "home" ? "page" : undefined}>
-              全体
+              ホーム
             </a>
             <a href="#/schedule" aria-current={view === "schedule" ? "page" : undefined}>
               スケジュール
@@ -127,7 +128,7 @@ export function App() {
         <ThreadNav meta={meta} overview={overview} active={view} onSelect={go} />
 
         <main className={view === "note" ? "main main-wide" : "main"}>
-          {view === "home" && <Dashboard overview={overview} />}
+          {view === "home" && <HomeView overview={overview} />}
           {view === "idea" && <IdeasView />}
           {view === "requirement" && <RequirementsView />}
           {view === "design" && <DesignView />}
