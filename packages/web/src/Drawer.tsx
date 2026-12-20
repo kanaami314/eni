@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, kindOf, type Artifact, type Priority, type Summary } from "./api";
+import { ApiError, api, kindOf, type Artifact, type Priority, type Summary } from "./api";
 import { useApp, useData } from "./context";
 import { Markdown } from "./Markdown";
 import { DueChip } from "./schedule";
@@ -13,6 +13,8 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [error, setError] = useState<string>();
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [busy, setBusy] = useState(false);
+  /** 保存しようとしたら、編集中に別の場所（AI など）で更新されていた */
+  const [conflict, setConflict] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const all = useData(() => api.list(), []);
   const trace = useData(() => api.trace(id), [id, artifact?.updated]);
@@ -22,6 +24,7 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
   useEffect(() => {
     setArtifact(undefined);
     setError(undefined);
+    setConflict(false);
     setMode("view");
     api.get(id).then(
       (a) => {
@@ -72,13 +75,23 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
         links: draft.links,
         start: draft.start || null,
         due: draft.due || null,
+        // 編集のもとにした版。その後に誰かが保存していたら 409 になる
+        baseUpdated: artifact.updated,
       });
       setArtifact(r.value);
       setDraft(r.value);
+      setConflict(false);
       setMode("view");
       app.saved(`${id} を保存しました`, r.git);
     } catch (e) {
-      app.notify((e as Error).message, "error");
+      if (e instanceof ApiError && e.status === 409) {
+        // 書きかけの内容は残したまま、最新の版を読み込んでおく（上書きするかはユーザーが決める）
+        const latest = await api.get(id).catch(() => undefined);
+        if (latest) setArtifact(latest);
+        setConflict(true);
+      } else {
+        app.notify((e as Error).message, "error");
+      }
     } finally {
       setBusy(false);
     }
@@ -266,6 +279,29 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
               )}
             </section>
 
+            {conflict && mode === "edit" && (
+              <div className="conflict" role="alert">
+                <p>
+                  編集しているあいだに、別の場所（AI など）でこの{info.label}が更新されました（
+                  {formatDate(artifact.updated)}）。
+                </p>
+                <div className="conflict-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft(artifact);
+                      setConflict(false);
+                    }}
+                  >
+                    最新の内容を読み込む（書きかけは破棄）
+                  </button>
+                  <button type="button" className="danger" onClick={save} disabled={busy}>
+                    書きかけの内容で上書きする
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="drawer-actions">
               {mode === "edit" ? (
                 <>
@@ -276,6 +312,7 @@ export function Drawer({ id, onClose }: { id: string; onClose: () => void }) {
                     type="button"
                     onClick={() => {
                       setDraft(artifact);
+                      setConflict(false);
                       setMode("view");
                     }}
                   >

@@ -154,6 +154,11 @@ export const updateInputSchema = z.object({
   /** null で消す */
   start: dateSchema.nullable().optional(),
   due: dateSchema.nullable().optional(),
+  /**
+   * 編集を始めたときに読んだ updated。指定すると、そのあとに別の誰か（UI や AI）が
+   * 保存していた場合は上書きせず conflict エラーにする（楽観ロック）
+   */
+  baseUpdated: z.string().optional(),
 });
 export type UpdateInput = z.infer<typeof updateInputSchema>;
 

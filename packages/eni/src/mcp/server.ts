@@ -32,6 +32,7 @@ const INSTRUCTIONS = `エニは開発の企画から保守運用までの成果�
 作業を始めるときは eni_overview と eni_next_task で状況と背景をつかみ、実装が終わったら eni_update でタスクを done にしてください。
 大きなタスクは eni_create で小さなタスク（30分〜半日）に分け、元の要件にリンクしてください。
 タスクには start（開始日）と due（期限）を YYYY-MM-DD で付けられます。節目の日付は milestone（マイルストーン）として作り、タスクからリンクします。期限の状況は eni_schedule で確かめてください。
+本文を書き換えるときは、eni_get で読んだ updated を eni_update の baseUpdated に渡すと、人が画面で同時に編集した内容を上書きせずに済みます。
 書き込みはすべて自動で Git にコミットされるので、eni_history と eni_restore で戻せます。
 作業手順はプロンプトとしても用意しています: ${PROMPTS.map((p) => `${p.name}（${p.title}）`).join("、")}。`;
 
@@ -180,6 +181,12 @@ export function createMcpServer(store: EniStore): McpServer {
       removeLinks: idList.optional(),
       start: dateArg.nullable().optional().describe("開始日。null で消す"),
       due: dateArg.nullable().optional().describe("期限。null で消す"),
+      baseUpdated: z
+        .string()
+        .optional()
+        .describe(
+          "eni_get で読んだときの updated。本文などを書き換えるときに渡すと、その間に人が画面で保存していた場合に上書きせずエラーにする",
+        ),
     },
     async ({ id, ...patch }) => {
       const r = await store.update(id, patch);
