@@ -136,37 +136,47 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 .brand svg { width: 26px; height: 26px; }
 .brand path { fill: none; stroke: var(--thread); stroke-width: 3.5; stroke-linecap: round; }
 .project { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top-links { margin-left: auto; display: flex; gap: var(--s4); }
-.top-links a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 2px 0; border-bottom: 2px solid transparent; }
-.top-links a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
 
-/* ---------- 工程の糸（この画面のいちばんの特徴） ---------- */
+/* ---------- 左の縦メニュー ---------- */
 
-.thread {
+.app-body { flex: 1; display: grid; grid-template-columns: 208px minmax(0, 1fr); align-items: start; }
+.side {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
   background: var(--surface);
-  border-bottom: 1px solid var(--rule);
-  overflow-x: auto;
-  scrollbar-width: thin;
+  border-right: 1px solid var(--rule);
+  min-height: calc(100vh - 57px);
+  padding: var(--s4) var(--s3) var(--s5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
 }
-.thread ol {
-  list-style: none;
-  margin: 0 auto;
-  padding: var(--s4) var(--s5) var(--s3);
-  display: grid;
-  grid-template-columns: repeat(6, minmax(112px, 1fr));
-  max-width: 1120px;
-  position: relative;
+.side a { color: var(--ink); text-decoration: none; }
+.side-home, .side-links a {
+  display: flex; align-items: center; gap: var(--s2);
+  padding: 6px var(--s2); border-radius: 4px; font-size: 14px;
 }
-/* 6つの結び目を貫く1本の糸 */
-.thread ol::before {
+.side-home { font-weight: 700; }
+.side-home svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.side-home:hover, .side-links a:hover { background: var(--paper); }
+.side-home[aria-current="page"], .side-links a[aria-current="page"] { background: var(--rule-soft); font-weight: 700; }
+.side-label { font-size: 12px; font-weight: 500; color: var(--muted); margin: var(--s4) var(--s2) var(--s1); }
+.side-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.side-links .badge { margin-left: auto; }
+
+/* 工程の糸：6つの結び目を縦に貫く1本の糸（この画面のいちばんの特徴） */
+.thread { list-style: none; margin: 0; padding: 0; position: relative; display: flex; flex-direction: column; gap: 2px; }
+.thread::before {
   content: "";
   position: absolute;
-  top: calc(var(--s4) + 17px);
-  left: calc(var(--s5) + 8.33%);
-  right: calc(var(--s5) + 8.33%);
-  height: 2px;
+  left: calc(var(--s2) + 15px);
+  top: 18px;
+  bottom: 18px;
+  width: 2px;
   background: linear-gradient(
-    to right,
+    to bottom,
     var(--idea),
     var(--requirement) 20%,
     var(--design) 40%,
@@ -177,33 +187,39 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 }
 .stage button {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: var(--s2);
   align-items: center;
-  gap: 2px;
   width: 100%;
   border: 0;
   background: none;
-  padding: 0 var(--s2) var(--s1);
+  padding: 4px var(--s2);
   border-radius: 6px;
+  text-align: left;
+  white-space: normal;
 }
+.stage button:hover { background: var(--paper); }
 .knot {
+  grid-row: 1 / 3;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: var(--surface);
   border: 2px solid var(--stage);
   color: var(--stage);
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   transition: background-color 120ms ease, color 120ms ease;
 }
-.stage-name { font-weight: 700; font-size: 14px; margin-top: 4px; }
-.stage-hint { font-size: 12px; color: var(--muted); }
+.stage-name { font-weight: 700; font-size: 14px; line-height: 1.3; }
+.stage-hint { font-size: 12px; color: var(--muted); line-height: 1.3; }
 .stage button:hover .knot { background: color-mix(in srgb, var(--stage) 12%, white); }
+.stage[data-active] button { background: color-mix(in srgb, var(--stage) 8%, white); }
 .stage[data-active] .knot { background: var(--stage); color: #fff; }
 .stage[data-active] .stage-name { color: var(--stage); }
 
@@ -500,7 +516,6 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 
 /* ---------- スケジュール ---------- */
 
-.top-links a { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .badge { font-size: 11px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 9px; background: var(--soon); color: #fff; font-variant-numeric: tabular-nums; }
 .badge-late { background: var(--late); }
 
@@ -571,8 +586,20 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 @media (max-width: 760px) {
   .top { padding: var(--s2) var(--s4); }
   .main { padding: var(--s5) var(--s4) var(--s7); }
-  .thread ol { padding: var(--s3) var(--s4) var(--s2); grid-template-columns: repeat(6, 96px); }
-  .thread ol::before { left: calc(var(--s4) + 48px); right: calc(var(--s4) + 48px); top: calc(var(--s3) + 17px); }
+  /* 狭い画面では、縦メニューを上に横一列で並べて横にすべらせる */
+  .app-body { grid-template-columns: minmax(0, 1fr); }
+  .side {
+    position: static; max-height: none; min-height: 0; overflow-x: auto; overflow-y: hidden;
+    flex-direction: row; align-items: center; gap: var(--s2);
+    border-right: 0; border-bottom: 1px solid var(--rule); padding: var(--s2) var(--s3);
+  }
+  .side-label { display: none; }
+  .side-home, .side-links a { white-space: nowrap; }
+  .thread, .side-links { flex-direction: row; flex: none; }
+  .thread::before { left: 24px; right: 24px; top: calc(4px + 15px); bottom: auto; width: auto; height: 2px; background: linear-gradient(to right, var(--idea), var(--requirement) 20%, var(--design) 40%, var(--task) 60%, var(--test) 80%, var(--improvement)); }
+  .stage button { grid-template-columns: 1fr; justify-items: center; text-align: center; width: 84px; }
+  .knot { grid-row: auto; }
+  .stage-hint { display: none; }
   .board { grid-template-columns: 1fr; }
   .design-layout { grid-template-columns: 1fr; }
   .row { flex-direction: column; align-items: stretch; padding: 0 0 var(--s2); }
@@ -592,7 +619,7 @@ textarea { width: 100%; line-height: 1.65; font-family: var(--mono); font-size: 
 /* ---------- ノート ---------- */
 .main-wide { max-width: none; padding-top: var(--s4); padding-bottom: var(--s4); }
 .check { display: inline-flex; align-items: center; gap: var(--s2); font-size: 14px; color: var(--muted); }
-.note-editor { display: flex; flex-direction: column; gap: var(--s3); height: calc(100vh - 170px); min-height: 520px; }
+.note-editor { display: flex; flex-direction: column; gap: var(--s3); height: calc(100vh - 110px); min-height: 520px; }
 .note-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .note-head .back { font-size: 14px; color: var(--muted); }
 .note-title { flex: 1; min-width: 200px; font-size: 22px; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 2px 6px; }
