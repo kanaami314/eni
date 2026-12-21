@@ -75,6 +75,12 @@ export interface Overview {
   recent: Summary[];
   nextTask: { id: string; title: string; status: string } | null;
   deadlines: Deadlines;
+  /** 作業中のタスク */
+  doing: Summary[];
+  /** 未実施・NG のテスト（NG が先） */
+  testsToCheck: Summary[];
+  /** 達成していないマイルストーン（予定日の近い順） */
+  milestones: MilestoneProgress[];
 }
 
 export interface ScheduleItem extends Summary {

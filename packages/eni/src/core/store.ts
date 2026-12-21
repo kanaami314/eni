@@ -76,6 +76,12 @@ export interface Overview {
   nextTask: { id: string; title: string; status: string } | null;
   /** 期限切れ・期限間近（画面の通知に使う） */
   deadlines: Deadlines;
+  /** 作業中（doing）のタスク */
+  doing: ArtifactSummary[];
+  /** まだ確かめていない（未実施・NG の）テスト。NG を先に並べる */
+  testsToCheck: ArtifactSummary[];
+  /** 達成していないマイルストーンと、リンクしたタスクの進み具合（予定日の近い順） */
+  milestones: MilestoneProgress[];
 }
 
 export interface ScheduleItem extends ArtifactSummary {
@@ -542,6 +548,19 @@ export class EniStore {
     for (const a of all) counts[a.kind][a.status] = (counts[a.kind][a.status] ?? 0) + 1;
     const recent = [...all].sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 8).map(summarize);
     const next = await this.nextTask();
+    const today = this.today();
+    const doing = all
+      .filter((a) => a.kind === "task" && a.status === "doing")
+      .sort(compareId)
+      .map(summarize);
+    const testsToCheck = all
+      .filter((a) => a.kind === "test" && (a.status === "todo" || a.status === "fail"))
+      .sort((a, b) => (a.status === b.status ? compareId(a, b) : a.status === "fail" ? -1 : 1))
+      .map(summarize);
+    const milestones = all
+      .filter((a) => a.kind === "milestone" && !isClosed(a))
+      .map((m) => this.milestoneProgress(m, all, today))
+      .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || compareId(a, b));
     return {
       name: this.config.name,
       root: this.root,
@@ -549,6 +568,9 @@ export class EniStore {
       recent,
       nextTask: next ? { id: next.task.id, title: next.task.title, status: next.task.status } : null,
       deadlines: this.deadlinesOf(all),
+      doing,
+      testsToCheck,
+      milestones,
     };
   }
 
@@ -581,13 +603,7 @@ export class EniStore {
       .filter(
         (a) => a.kind === "milestone" && (inRange(a) || linked.has(a.id) || (!a.due && !filter.from && !filter.to)),
       )
-      .map((m) => {
-        const tasks = all.filter((a) => a.kind === "task" && a.links.includes(m.id));
-        return {
-          ...this.scheduleItem(m, today),
-          tasks: { total: tasks.length, done: tasks.filter((t) => t.status === "done").length },
-        };
-      })
+      .map((m) => this.milestoneProgress(m, all, today))
       .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || compareId(a, b));
     const unscheduled = all
       .filter((a) => a.kind === "task" && !a.start && !a.due && !isClosed(a))
@@ -603,6 +619,15 @@ export class EniStore {
       today,
       overdue: open.filter((a) => a.overdue).sort(byDue),
       soon: open.filter((a) => a.daysLeft! >= 0 && a.daysLeft! <= DUE_SOON_DAYS).sort(byDue),
+    };
+  }
+
+  /** マイルストーンと、そこにリンクしたタスクの完了数 */
+  private milestoneProgress(m: Artifact, all: Artifact[], today: string): MilestoneProgress {
+    const tasks = all.filter((a) => a.kind === "task" && a.links.includes(m.id));
+    return {
+      ...this.scheduleItem(m, today),
+      tasks: { total: tasks.length, done: tasks.filter((t) => t.status === "done").length },
     };
   }
 

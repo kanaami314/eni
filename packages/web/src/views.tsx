@@ -1,95 +1,11 @@
 import { useMemo, useState } from "react";
-import { api, kindOf, type Overview, type Summary } from "./api";
+import { api, kindOf, type Summary } from "./api";
 import { useApp, useData } from "./context";
 import { formatDate } from "./Drawer";
 import { Markdown } from "./Markdown";
 import { openNote } from "./notes";
-import { DeadlineNotice, DueChip } from "./schedule";
+import { DueChip } from "./schedule";
 import { ArtifactRow, Empty, IdTag, PriorityMark, QuickAdd, StatusSelect, useUpdater, ViewHead } from "./ui";
-
-// ---------- 全体 ----------
-
-export function Dashboard({ overview }: { overview?: Overview }) {
-  const app = useApp();
-  const next = useData(() => api.nextTask(), []);
-  const n = next.data;
-  return (
-    <div className="view dashboard">
-      <DeadlineNotice deadlines={overview?.deadlines} compact />
-      <section className="next-task" aria-labelledby="next-h">
-        <h1 id="next-h">次にやること</h1>
-        {n ? (
-          <div className={`next-card stage-task`}>
-            <p className="quiet">{n.reason}</p>
-            <button type="button" className="next-title link-button" onClick={() => app.open(n.task.id)}>
-              <IdTag id={n.task.id} /> {n.task.title}
-            </button>
-            <PriorityMark priority={n.task.priority} />
-            {n.context.length > 0 && (
-              <div className="next-context">
-                <h2>背景</h2>
-                <ul>
-                  {n.context.map((c) => (
-                    <li key={c.id}>
-                      <button type="button" className="link-button" onClick={() => app.open(c.id)}>
-                        <IdTag id={c.id} /> {c.title}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {n.tests.length > 0 && (
-              <div className="next-context">
-                <h2>確かめること</h2>
-                <ul>
-                  {n.tests.map((t) => (
-                    <li key={t.id}>
-                      <button type="button" className="link-button" onClick={() => app.open(t.id)}>
-                        <IdTag id={t.id} /> {t.title}
-                      </button>{" "}
-                      <span className="quiet">{app.statusLabel("test", t.status)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <p className="hint">
-              AI に任せるときは、Claude Code などで「エニの次のタスクをやって」と頼むと、MCP の eni_next_task でこの内容を読みます。
-            </p>
-          </div>
-        ) : (
-          <Empty>
-            取り組めるタスクはありません。<a href="#/requirement">要件</a>を決めて、<a href="#/task">タスク</a>
-            に分けましょう。
-          </Empty>
-        )}
-      </section>
-
-      <section aria-labelledby="capture-h" className="capture">
-        <h2 id="capture-h">思いついたことを書き留める</h2>
-        <QuickAdd kind="idea" placeholder="アイデアを1行で" buttonLabel="アイデアに追加" />
-      </section>
-
-      <section aria-labelledby="recent-h">
-        <h2 id="recent-h">最近の更新</h2>
-        {overview?.recent.length ? (
-          <ul className="rows">
-            {overview.recent.map((a) => (
-              <ArtifactRow key={a.id} a={a}>
-                <span className="quiet">
-                  {app.statusLabel(a.kind, a.status)}・{formatDate(a.updated)}
-                </span>
-              </ArtifactRow>
-            ))}
-          </ul>
-        ) : (
-          <Empty>まだ何もありません。上の欄からアイデアを1つ書いてみましょう。</Empty>
-        )}
-      </section>
-    </div>
-  );
-}
 
 // ---------- アイデア ----------
 

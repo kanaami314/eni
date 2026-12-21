@@ -3,9 +3,10 @@ import { api, STAGES, type GitInfo, type Kind, type Meta, type Overview, type St
 import { AppContext, type AppState } from "./context";
 import { Drawer } from "./Drawer";
 import { useDeadlineNotifications } from "./deadlineNotice";
+import { HomeView } from "./home";
 import { NotesView } from "./notes";
 import { ScheduleView } from "./schedule";
-import { Dashboard, DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
+import { DesignView, HistoryView, IdeasView, ImprovementsView, RequirementsView, TasksView, TestsView } from "./views";
 
 type View = "home" | Stage | "schedule" | "note" | "history";
 const VIEWS: View[] = ["home", ...STAGES, "schedule", "note", "history"];
@@ -107,37 +108,24 @@ export function App() {
           <span className="project" title={meta.root}>
             {meta.name}
           </span>
-          <nav className="top-links" aria-label="そのほか">
-            <a href="#/home" aria-current={view === "home" ? "page" : undefined}>
-              全体
-            </a>
-            <a href="#/schedule" aria-current={view === "schedule" ? "page" : undefined}>
-              スケジュール
-              <DeadlineBadge overview={overview} />
-            </a>
-            <a href="#/note" aria-current={view === "note" ? "page" : undefined}>
-              ノート
-            </a>
-            <a href="#/history" aria-current={view === "history" ? "page" : undefined}>
-              履歴
-            </a>
-          </nav>
         </header>
 
-        <ThreadNav meta={meta} overview={overview} active={view} onSelect={go} />
+        <div className="app-body">
+          <SideNav meta={meta} overview={overview} active={view} onSelect={go} />
 
-        <main className={view === "note" ? "main main-wide" : "main"}>
-          {view === "home" && <Dashboard overview={overview} />}
-          {view === "idea" && <IdeasView />}
-          {view === "requirement" && <RequirementsView />}
-          {view === "design" && <DesignView />}
-          {view === "task" && <TasksView />}
-          {view === "test" && <TestsView />}
-          {view === "improvement" && <ImprovementsView />}
-          {view === "note" && <NotesView />}
-          {view === "schedule" && <ScheduleView />}
-          {view === "history" && <HistoryView />}
-        </main>
+          <main className={view === "note" ? "main main-wide" : "main"}>
+            {view === "home" && <HomeView overview={overview} />}
+            {view === "idea" && <IdeasView />}
+            {view === "requirement" && <RequirementsView />}
+            {view === "design" && <DesignView />}
+            {view === "task" && <TasksView />}
+            {view === "test" && <TestsView />}
+            {view === "improvement" && <ImprovementsView />}
+            {view === "note" && <NotesView />}
+            {view === "schedule" && <ScheduleView />}
+            {view === "history" && <HistoryView />}
+          </main>
+        </div>
 
         {openId && <Drawer id={openId} onClose={() => setOpenId(null)} />}
 
@@ -169,8 +157,8 @@ function DeadlineBadge({ overview }: { overview?: Overview }) {
   );
 }
 
-/** 6工程を1本の糸として並べたナビゲーション */
-function ThreadNav({
+/** 左の縦メニュー：ホーム、6工程を1本の糸として縦に並べたもの、計画と記録 */
+function SideNav({
   meta,
   overview,
   active,
@@ -181,9 +169,18 @@ function ThreadNav({
   active: View;
   onSelect: (v: View) => void;
 }) {
+  const current = (v: View) => (active === v ? "page" : undefined);
   return (
-    <nav className="thread" aria-label="工程">
-      <ol>
+    <nav className="side" aria-label="画面">
+      <a className="side-home" href="#/home" aria-current={current("home")}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 9.5 10 3l7 6.5M5 8v9h4v-5h2v5h4V8" />
+        </svg>
+        ホーム
+      </a>
+
+      <h2 className="side-label">工程</h2>
+      <ol className="thread">
         {STAGES.map((k) => {
           const counts = overview?.counts[k] ?? {};
           const total = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -197,7 +194,7 @@ function ThreadNav({
                   : `${total} 件`;
           return (
             <li key={k} className={`stage stage-${k}`} data-active={active === k || undefined}>
-              <button type="button" onClick={() => onSelect(k)} aria-current={active === k ? "page" : undefined}>
+              <button type="button" onClick={() => onSelect(k)} aria-current={current(k)}>
                 <span className="knot" aria-hidden="true">
                   {total}
                 </span>
@@ -208,6 +205,26 @@ function ThreadNav({
           );
         })}
       </ol>
+
+      <h2 className="side-label">計画と記録</h2>
+      <ul className="side-links">
+        <li>
+          <a href="#/schedule" aria-current={current("schedule")}>
+            スケジュール
+            <DeadlineBadge overview={overview} />
+          </a>
+        </li>
+        <li>
+          <a href="#/note" aria-current={current("note")}>
+            ノート
+          </a>
+        </li>
+        <li>
+          <a href="#/history" aria-current={current("history")}>
+            履歴
+          </a>
+        </li>
+      </ul>
     </nav>
   );
 }
